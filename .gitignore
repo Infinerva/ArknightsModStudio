@@ -1,0 +1,21 @@
+# Local user settings (contains local paths)
+data/settings.json
+data/skins_cache.json
+
+# Build & release artifacts
+build/
+dist/
+release/
+output/
+extracted_illust/
+extracted_spine/
+extracted_voice/
+mod_library/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/

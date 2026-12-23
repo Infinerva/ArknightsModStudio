@@ -1,0 +1,8 @@
+PyQt5>=5.15
+Pillow>=10.0
+UnityPy>=1.20
+lz4>=4.3
+pycaw>=20240210
+comtypes>=1.4.0
+# Optional (required for extracting native FSB5 game voice packs to WAV):
+fmod-toolkit>=0.2.0
