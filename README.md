@@ -52,7 +52,7 @@
 ## 快速开始
 
 ### 方式一：免安装版 EXE（推荐）
-1. 前往本仓库右侧的 **[Releases](https://github.com/Infinerva/ArknightsModStudio/releases)** 页面，下载 `方舟模组工坊_V1.0.0_Win64.zip`。
+1. 前往本仓库右侧的 **[Releases](https://github.com/Infinerva/ArknightsModStudio/releases)** 页面，下载 `ArknightsModStudio_V1.0.0_Win64.zip`。
 2. 解压到任意非系统盘目录，双击 **`方舟模组工坊_V1.exe`** 启动。
    - 如需在管理员权限运行的《明日方舟》游戏内直接使用全局隐私遮罩热键，请右键「以管理员身份运行」。
 
