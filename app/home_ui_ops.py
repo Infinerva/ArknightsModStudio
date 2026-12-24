@@ -280,7 +280,7 @@ def default_slots_for_item(item: HomeUiItemMeta) -> List[HomeUiSpriteSlot]:
         return [
             HomeUiSpriteSlot(
                 slot_key="left",
-                label="背景左半图 (推荐 910×1024)",
+                label="主背景左半图 (推荐 910×1024)",
                 m4a_filename=f"{iid}_left.png",
                 sprite_name=f"{iid}_left",
                 width=910,
@@ -288,7 +288,7 @@ def default_slots_for_item(item: HomeUiItemMeta) -> List[HomeUiSpriteSlot]:
             ),
             HomeUiSpriteSlot(
                 slot_key="right",
-                label="背景右半图 (推荐 910×1024)",
+                label="主背景右半图 (推荐 910×1024)",
                 m4a_filename=f"{iid}_right.png",
                 sprite_name=f"{iid}_right",
                 width=910,
@@ -296,7 +296,7 @@ def default_slots_for_item(item: HomeUiItemMeta) -> List[HomeUiSpriteSlot]:
             ),
             HomeUiSpriteSlot(
                 slot_key="player",
-                label="前景装饰层 (player，可选)",
+                label="前景小装饰层 (player，仅局部剪影，非整张背景)",
                 m4a_filename=f"{iid}_player.png",
                 sprite_name=f"{iid}_player",
                 width=0,
@@ -353,9 +353,9 @@ def inspect_home_ui_item_slots(item: HomeUiItemMeta) -> List[HomeUiSpriteSlot]:
     if item.category == "background":
         by_low = {name.lower(): (name, img) for name, img in raw_sprites}
         ordered_specs = [
-            (f"{iid}_left", "left", "背景左半图"),
-            (f"{iid}_right", "right", "背景右半图"),
-            (f"{iid}_player", "player", "前景装饰层 (player)"),
+            (f"{iid}_left", "left", "主背景左半图"),
+            (f"{iid}_right", "right", "主背景右半图"),
+            (f"{iid}_player", "player", "前景小装饰层 (非整张背景)"),
         ]
         used: set[str] = set()
         for expected_low, skey, title in ordered_specs:

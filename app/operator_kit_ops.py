@@ -31,17 +31,22 @@ from app.exporter import ExportResult, sanitize_filename
 MatchMode = Literal["strict", "contains"]
 
 _HEX_AB_RE = re.compile(r"\.[0-9a-fA-F]{6}$")
-_PLACEHOLDER_RE = re.compile(r"\{(-?)([A-Za-z0-9_.\-@]+)(?::([^}]+))?\}")
+# Matches Arknights blackboard placeholders including bracketed keys like {nian_s_3[self].atk:0%}
+_PLACEHOLDER_RE = re.compile(r"\{(-?)([^:{}]+)(?::([^}]+))?\}")
 _TAG_OPEN_RE = re.compile(r"<([@$])([A-Za-z0-9_.\-]+)>")
 _TAG_CLOSE_RE = re.compile(r"</>")
 
-# Standard Arknights Unity RichText color mapping for skill description tags
+# Standard Arknights Unity RichText color mapping from gamedata_const.json richTextStyles
 _ARKNIGHTS_TAG_COLORS: Dict[str, str] = {
     "ba.vup": "#0098DC",
     "ba.vdown": "#FF6237",
     "ba.rem": "#F49800",
     "ba.kw": "#00B0FF",
     "ba.talpu": "#0098DC",
+    "ba.gild": "#2FAC78",
+    "ba.enemy": "#D83C3C",
+    "tu.kw": "#0098DC",
+    "cc.kw": "#00B0FF",
 }
 
 
@@ -253,16 +258,20 @@ def render_skill_description(
     blackboard: Dict[str, float],
     *,
     rich_text: bool = False,
+    term_style: Literal["plain", "color", "underline_color"] = "plain",
+    duration: Optional[float] = None,
 ) -> str:
     """Render an Arknights skill description template into plain text or Unity RichText."""
     if not template:
         return ""
 
     bb_low = {str(k).lower(): float(v) for k, v in (blackboard or {}).items()}
+    if duration is not None and "duration" not in bb_low:
+        bb_low["duration"] = float(duration)
 
     def _sub_placeholder(m: re.Match) -> str:
         neg = m.group(1) == "-"
-        key = m.group(2).lower()
+        key = m.group(2).strip().lower()
         fmt = m.group(3)
         if key not in bb_low:
             # Handle keys prefixed with skill/ability path (e.g. "talent@atk")
@@ -277,30 +286,39 @@ def render_skill_description(
     rendered = _PLACEHOLDER_RE.sub(_sub_placeholder, template)
 
     if rich_text:
-        def _sub_tag(m: re.Match) -> str:
-            kind = m.group(1)
-            tag = m.group(2)
-            if kind == "$":
-                return ""
-            color = _ARKNIGHTS_TAG_COLORS.get(tag)
-            if color:
-                return f"<color={color}>"
-            return ""
-
-        # Track whether an open tag actually emitted <color=...> so </> matches cleanly
         out_parts: List[str] = []
-        stack: List[bool] = []
+        close_stack: List[str] = []
         pos = 0
         token_re = re.compile(r"<([@$])([A-Za-z0-9_.\-]+)>|</>")
         for m in token_re.finditer(rendered):
             out_parts.append(rendered[pos : m.start()])
             if m.group(0) == "</>":
-                if stack and stack.pop():
-                    out_parts.append("</color>")
+                if close_stack:
+                    close_tag = close_stack.pop()
+                    if close_tag:
+                        out_parts.append(close_tag)
             else:
-                rep = _sub_tag(m)
-                stack.append(bool(rep))
-                out_parts.append(rep)
+                kind = m.group(1)
+                tag = m.group(2)
+                if kind == "$":
+                    if term_style == "color":
+                        out_parts.append("<color=#00B0FF>")
+                        close_stack.append("</color>")
+                    elif term_style == "underline_color":
+                        out_parts.append("<u><color=#00B0FF>")
+                        close_stack.append("</color></u>")
+                    else:
+                        close_stack.append("")
+                else:
+                    color = _ARKNIGHTS_TAG_COLORS.get(tag)
+                    if color:
+                        out_parts.append(f"<color={color}>")
+                        close_stack.append("</color>")
+                    elif tag == "ba.pn":
+                        out_parts.append("<i>")
+                        close_stack.append("</i>")
+                    else:
+                        close_stack.append("")
             pos = m.end()
         out_parts.append(rendered[pos:])
         return "".join(out_parts).replace("\\n", "\n")
@@ -308,6 +326,30 @@ def render_skill_description(
     cleaned = _TAG_OPEN_RE.sub("", rendered)
     cleaned = _TAG_CLOSE_RE.sub("", cleaned)
     return cleaned.replace("\\n", "\n")
+
+
+def render_skill_description_variants(
+    template: str,
+    blackboard: Dict[str, float],
+    *,
+    include_rich: bool = True,
+    duration: Optional[float] = None,
+) -> List[str]:
+    """Return deduplicated plain + Unity RichText variants for reliable M4A direct_match."""
+    plain = render_skill_description(template, blackboard, rich_text=False, duration=duration)
+    out: List[str] = [plain] if plain else []
+    if include_rich and template:
+        for tstyle in ("plain", "color", "underline_color"):
+            v = render_skill_description(
+                template,
+                blackboard,
+                rich_text=True,
+                term_style=tstyle,
+                duration=duration,
+            )
+            if v and v not in out:
+                out.append(v)
+    return out
 
 
 def skill_rank_label(index: int) -> str:

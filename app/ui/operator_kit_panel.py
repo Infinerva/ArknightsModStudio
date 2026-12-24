@@ -36,6 +36,7 @@ from app.operator_kit_ops import (
     OperatorSkillInfo,
     SkillIconIndex,
     render_skill_description,
+    render_skill_description_variants,
     skill_rank_label,
 )
 from app.ui.crop_canvas import ImageDropPreview
@@ -753,7 +754,9 @@ class OperatorKitPanelWidget(QWidget):
         if not isinstance(r_idx, int) or r_idx < 0 or r_idx >= len(sk.levels):
             r_idx = len(sk.levels) - 1
         lv = sk.levels[r_idx]
-        plain = render_skill_description(lv.description, lv.blackboard, rich_text=False)
+        plain = render_skill_description(
+            lv.description, lv.blackboard, rich_text=False, duration=lv.duration
+        )
         cid = self._current_kit.char_id
 
         prev_upd = self._updating_ui
@@ -794,12 +797,14 @@ class OperatorKitPanelWidget(QWidget):
         target_levels = sk.levels if self.chkAllRanks.isChecked() else [sk.levels[r_idx]]
         srcs: List[str] = []
         for lv in target_levels:
-            plain = render_skill_description(lv.description, lv.blackboard, rich_text=False)
-            srcs.append(plain)
-            if self.chkRichCompat.isChecked():
-                rich = render_skill_description(lv.description, lv.blackboard, rich_text=True)
-                if rich != plain:
-                    srcs.append(rich)
+            srcs.extend(
+                render_skill_description_variants(
+                    lv.description,
+                    lv.blackboard,
+                    include_rich=self.chkRichCompat.isChecked(),
+                    duration=lv.duration,
+                )
+            )
 
         self._set_text_edit(
             self._current_kit.char_id,

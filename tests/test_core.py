@@ -923,6 +923,23 @@ class TestHomeUiOperatorKitAndAssetHub(unittest.TestCase):
         self.assertIn("<color=#FF6237>-75%</color>", rich)
         self.assertIn("<color=#0098DC>+60%</color>", rich)
 
+        # Verify bracketed blackboard keys (e.g. Nian S3) & {duration} fallback leave 0 unresolved placeholders
+        nian = store.get("char_2014_nian")
+        self.assertIsNotNone(nian)
+        nian_s3_m3 = nian.skills[2].levels[-1]
+        nian_plain = render_skill_description(
+            nian_s3_m3.description, nian_s3_m3.blackboard, duration=nian_s3_m3.duration
+        )
+        self.assertNotIn("{", nian_plain)
+        self.assertIn("+120%", nian_plain)
+        self.assertIn("+80%", nian_plain)
+
+        zebra = store.get("char_304_zebra")
+        self.assertIsNotNone(zebra)
+        z_lv = zebra.skills[1].levels[-1]
+        z_plain = render_skill_description(z_lv.description, z_lv.blackboard, duration=z_lv.duration)
+        self.assertNotIn("{", z_plain)
+
         rules = [
             DirectMatchRule("token", "信物", amiya.token.name, "兔兔的信物", "strict"),
             DirectMatchRule("skill_desc", "技能", plain, "自定义技能文案", "strict"),
