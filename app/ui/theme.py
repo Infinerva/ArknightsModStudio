@@ -351,9 +351,55 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0px;
 }}
 
+QScrollBar:horizontal {{
+    background: {pal.bg_sheet};
+    height: 9px;
+    border-radius: 4px;
+}}
+
+QScrollBar::handle:horizontal {{
+    background: {scroll_handle};
+    min-width: 24px;
+    border-radius: 4px;
+}}
+
+QScrollBar::handle:horizontal:hover {{
+    background: {scroll_handle_hover};
+}}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+    width: 0px;
+}}
+
 QSplitter::handle {{
     background-color: {splitter_bg};
     width: 3px;
+}}
+
+QMenu {{
+    background-color: {pal.bg_card};
+    color: {pal.text_primary};
+    border: 1px solid {pal.border_hover};
+    border-radius: 12px;
+    padding: 6px;
+}}
+
+QMenu::item {{
+    padding: 8px 22px 8px 14px;
+    border-radius: 8px;
+    margin: 2px 0;
+    font-weight: 600;
+}}
+
+QMenu::item:selected {{
+    background: {list_sel_bg};
+    color: {list_sel_text};
+}}
+
+QMenu::separator {{
+    height: 1px;
+    background: {pal.border_subtle};
+    margin: 5px 8px;
 }}
 """
 

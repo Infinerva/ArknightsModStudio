@@ -10,11 +10,13 @@ datas = [
     # 6 bundled custom fonts + custom app icon
     (str(project_root / "assets" / "fonts"), "assets/fonts"),
     (str(project_root / "assets" / "app_icon.ico"), "assets"),
-    # Offline operator, skin, archive, and voice subtitle databases (NEVER settings.json!)
+    # Offline operator, skin, archive, voice subtitle, operator kit, and home UI databases (NEVER settings.json!)
     (str(project_root / "data" / "characters.json"), "data"),
     (str(project_root / "data" / "skin_table.json"), "data"),
     (str(project_root / "data" / "handbook_info_table.json"), "data"),
     (str(project_root / "data" / "charword_table.json"), "data"),
+    (str(project_root / "data" / "operator_kit_table.json"), "data"),
+    (str(project_root / "data" / "home_meta_table.json"), "data"),
 ]
 binaries = []
 hiddenimports = [

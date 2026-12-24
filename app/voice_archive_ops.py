@@ -216,7 +216,7 @@ class VoiceArchiveBundle:
             for vid in sorted(self.voice_clips.keys(), key=lambda v: (VOICE_ORDER_INDEX.get(v, 999), v)):
                 clip = self.voice_clips[vid]
                 if clip.enabled:
-                    files.append(f"voice_audio/wav/{clip.filename}")
+                    files.append(f"voice_audio/wav/{vid}.wav")
         return files
 
     def build_outputs(self, char_id: str, skin_key: str = "") -> Dict[str, bytes]:
@@ -244,17 +244,12 @@ class VoiceArchiveBundle:
                 vid: clip for vid, clip in self.voice_clips.items() if clip.enabled
             }
             if enabled_clips:
-                # Ensure unique target wav filenames inside wav/
-                used_names: Dict[str, str] = {}
+                # Always export using standard key filenames (e.g. CN_001.wav) + auto_map_by_stem = true
+                # so M4A 2.5.1+ never hits the [map] bare-key global voice hijack bug!
                 final_map: Dict[str, str] = {}
                 for vid in sorted(enabled_clips.keys(), key=lambda v: (VOICE_ORDER_INDEX.get(v, 999), v)):
                     clip = enabled_clips[vid]
-                    fname = Path(clip.filename).name or f"{vid}.wav"
-                    if not fname.lower().endswith(".wav"):
-                        fname += ".wav"
-                    if fname.lower() in used_names and used_names[fname.lower()] != vid:
-                        fname = f"{vid}_{fname}"
-                    used_names[fname.lower()] = vid
+                    fname = f"{vid}.wav"
                     final_map[vid] = fname
                     out[f"voice_audio/wav/{fname}"] = clip.read_bytes()
                 out["voice_audio/mod.ini"] = build_audio_mod_ini(
@@ -287,7 +282,12 @@ def build_audio_mod_ini(
     voice_group: str,
     voice_map: Dict[str, str],
 ) -> str:
-    """Build official M4A audio replacement mod.ini with explicit [map]."""
+    """Build M4A audio replacement mod.ini compatible with both M4A 4.8.x and 2.5.1+.
+
+    Standard `<vid>.wav` files rely on `auto_map_by_stem = true` with an empty `[map]`
+    so M4A 2.5.1 does not register bare short keys (e.g. `cn_001`) globally across all operators.
+    If any entry uses a non-standard filename, emit its fully-qualified asset key in `[map]`.
+    """
     lines = [
         "[mod]",
         "type = audio",
@@ -300,7 +300,10 @@ def build_audio_mod_ini(
         "[map]",
     ]
     for vid in sorted(voice_map.keys(), key=lambda v: (VOICE_ORDER_INDEX.get(v, 999), v)):
-        lines.append(f"{vid} = {voice_map[vid]}")
+        fname = voice_map[vid]
+        if Path(fname).stem.lower() == vid.lower() and Path(fname).parent == Path("."):
+            continue
+        lines.append(f"Audio/Sound_Beta_2/{voice_group}/{char_id}/{vid} = {fname}")
     return "\n".join(lines) + "\n"
 
 

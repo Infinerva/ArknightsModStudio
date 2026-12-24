@@ -235,6 +235,8 @@ def _inspect_mod_stats_and_keys(
     has_spine = False
     has_voice = False
     has_archive = False
+    has_home_ui = False
+    has_direct_text = False
     has_ab = False
     file_count = 0
     total_size = 0
@@ -272,9 +274,11 @@ def _inspect_mod_stats_and_keys(
                     ini_char = c_val
                 if ini_type == "text:archive":
                     has_archive = True
+                elif ini_type == "text:direct_match":
+                    has_direct_text = True
                 elif ini_type in ("text:voice", "audio"):
                     has_voice = True
-                elif ini_type == "assetbundle":
+                elif ini_type in ("assetbundle", "ui"):
                     has_ab = True
                 break
         dir_meta[root_p] = (ini_type, ini_char)
@@ -298,6 +302,13 @@ def _inspect_mod_stats_and_keys(
             elif low.endswith(".ab"):
                 has_ab = True
             elif low.endswith(".png") and (
+                low.startswith("bg_")
+                or low.startswith("tm_")
+                or low.startswith("namecardstyle_")
+                or low.startswith("avg_")
+            ):
+                has_home_ui = True
+            elif low.endswith(".png") and (
                 "illust_" in low
                 or "charportraits_" in low
                 or "charavatars_" in low
@@ -316,6 +327,13 @@ def _inspect_mod_stats_and_keys(
                     or s_low.startswith("charavatars_")
                 ):
                     _add_key(_normalize_m4a_asset_key(s_low), fp)
+                elif (
+                    s_low.startswith("bg_")
+                    or s_low.startswith("tm_")
+                    or s_low.startswith("namecardstyle_")
+                    or s_low.startswith("avg_")
+                ):
+                    _add_key(f"ui:{s_low}", fp)
             elif low.endswith(".skel"):
                 _add_key(f"spine:{_normalize_m4a_asset_key(stem)}", fp)
             elif low.endswith(".ab"):
@@ -353,6 +371,10 @@ def _inspect_mod_stats_and_keys(
         tags_found.append("语音")
     if has_archive:
         tags_found.append("档案")
+    if has_home_ui:
+        tags_found.append("主界面/UI")
+    if has_direct_text:
+        tags_found.append("显示文本")
     if has_ab:
         tags_found.append("AB")
     if not tags_found:

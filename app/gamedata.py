@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import re
 import urllib.error
@@ -24,6 +25,11 @@ SKIN_TABLE_URLS = [
 CHAR_TABLE_URLS = [
     "https://cdn.jsdelivr.net/gh/Kengxxiao/ArknightsGameData@master/zh_CN/gamedata/excel/character_table.json",
     "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/character_table.json",
+]
+
+CHAR_PATCH_TABLE_URLS = [
+    "https://cdn.jsdelivr.net/gh/Kengxxiao/ArknightsGameData@master/zh_CN/gamedata/excel/char_patch_table.json",
+    "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/char_patch_table.json",
 ]
 
 PROFESSION_LABELS: Dict[str, str] = {
@@ -98,27 +104,8 @@ class GameDataStore:
         self.skins_by_char: Dict[str, List[SkinInfo]] = {}
         self.skin_count: int = 0
 
-    def load_characters(self, path: Optional[str]) -> Tuple[int, str]:
-        """Load characters from MODLAB characters.json or local cache."""
-        candidates: List[Path] = []
-        if path:
-            candidates.append(Path(path))
-        candidates.append(CHAR_TABLE_LOCAL)
-
-        loaded_path: Optional[Path] = None
-        raw = None
-        for p in candidates:
-            if p.is_file():
-                try:
-                    raw = json.loads(p.read_text(encoding="utf-8"))
-                    loaded_path = p
-                    break
-                except Exception:
-                    continue
-
-        if raw is None:
-            return 0, "未找到 characters.json，可在设置中指定或点击在线同步"
-
+    @staticmethod
+    def _parse_characters_raw(raw: object) -> List[CharacterInfo]:
         chars: List[CharacterInfo] = []
         if isinstance(raw, dict) and isinstance(raw.get("characters"), list):
             for item in raw["characters"]:
@@ -158,13 +145,42 @@ class GameDataStore:
                         profession=str(item.get("profession") or "").lower(),
                     )
                 )
+        return chars
+
+    def load_characters(self, path: Optional[str]) -> Tuple[int, str]:
+        """Load characters from configured characters.json or local/bundled cache (preferring the richer table)."""
+        candidates: List[Path] = []
+        resolved_local = resolve_data_file("characters.json")
+        if resolved_local.is_file():
+            candidates.append(resolved_local)
+        if CHAR_TABLE_LOCAL.is_file() and CHAR_TABLE_LOCAL not in candidates:
+            candidates.append(CHAR_TABLE_LOCAL)
+        if path:
+            p_arg = Path(path)
+            if p_arg.is_file() and p_arg not in candidates:
+                candidates.append(p_arg)
+
+        best_chars: List[CharacterInfo] = []
+        loaded_path: Optional[Path] = None
+        for p in candidates:
+            try:
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                parsed = self._parse_characters_raw(raw)
+                if len(parsed) > len(best_chars):
+                    best_chars = parsed
+                    loaded_path = p
+            except Exception:
+                continue
+
+        if not best_chars:
+            return 0, "未找到 characters.json，可在设置中指定或点击在线同步"
 
         # Sort by rarity descending, then name
-        chars.sort(key=lambda c: (-c.rarity, c.name))
-        self.characters = chars
-        self._by_id = {c.char_id: c for c in chars}
+        best_chars.sort(key=lambda c: (-c.rarity, c.name))
+        self.characters = best_chars
+        self._by_id = {c.char_id: c for c in best_chars}
         self._attach_skins()
-        return len(chars), f"已加载 {len(chars)} 位干员（来源：{loaded_path.name if loaded_path else ''}）"
+        return len(best_chars), f"已加载 {len(best_chars)} 位干员（来源：{loaded_path.name if loaded_path else ''}）"
 
     def load_skins_cache(self) -> int:
         """Load cached skin_table.json (user cache or bundled offline copy) if present."""
@@ -289,24 +305,56 @@ class GameDataStore:
         ).strip(" _-—·()（）[]【】")
         return (cleaned or stem), None
 
-    def sync_online(self, include_characters: bool = False) -> Tuple[bool, str]:
-        """Download skin_table.json (and optionally character_table.json) from ArknightsGameData."""
+    def sync_online(self, include_characters: bool = True) -> Tuple[bool, str]:
+        """Download latest skin_table.json and character_table.json (+ patchChars) from ArknightsGameData."""
+        from datetime import datetime
+
         DATA_DIR.mkdir(parents=True, exist_ok=True)
-        headers = {"User-Agent": "ArknightsModPacker/1.0"}
+        headers = {
+            "User-Agent": "ArknightsModStudio/1.0",
+            "Accept-Encoding": "gzip",
+        }
+
+        def _read_json_resp(resp) -> dict:
+            wire = resp.read()
+            if resp.headers.get("Content-Encoding") == "gzip":
+                wire = gzip.decompress(wire)
+            return json.loads(wire.decode("utf-8"))
+
+        # Resolve latest commit SHA so jsDelivr CDN never serves stale @master cache right after a patch
+        ref = "master"
+        try:
+            req_sha = urllib.request.Request(
+                "https://api.github.com/repos/Kengxxiao/ArknightsGameData/commits/master",
+                headers=headers,
+            )
+            with urllib.request.urlopen(req_sha, timeout=10) as resp_sha:
+                sha = str(_read_json_resp(resp_sha).get("sha") or "").strip()
+                if sha:
+                    ref = sha
+        except Exception:
+            pass
+
+        def _urls_for(fname: str) -> List[str]:
+            return [
+                f"https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/{ref}/zh_CN/gamedata/excel/{fname}",
+                f"https://cdn.jsdelivr.net/gh/Kengxxiao/ArknightsGameData@{ref}/zh_CN/gamedata/excel/{fname}",
+                f"https://fastly.jsdelivr.net/gh/Kengxxiao/ArknightsGameData@{ref}/zh_CN/gamedata/excel/{fname}",
+            ]
 
         def _fetch_json(urls: List[str]) -> Optional[dict]:
             for url in urls:
                 try:
                     req = urllib.request.Request(url, headers=headers)
-                    with urllib.request.urlopen(req, timeout=20) as resp:
-                        return json.loads(resp.read().decode("utf-8"))
+                    with urllib.request.urlopen(req, timeout=25) as resp:
+                        return _read_json_resp(resp)
                 except Exception:
                     continue
             return None
 
-        skin_data = _fetch_json(SKIN_TABLE_URLS)
+        skin_data = _fetch_json(_urls_for("skin_table.json"))
         if not skin_data:
-            return False, "同步皮肤表失败：无法访问 GitHub/CDN，请检查网络或手动输入皮肤 ID。"
+            return False, "同步失败：无法访问 GitHub/CDN，请检查网络或手动输入皮肤 ID。"
 
         SKIN_TABLE_CACHE.write_text(
             json.dumps(skin_data, ensure_ascii=False),
@@ -316,10 +364,56 @@ class GameDataStore:
 
         char_msg = ""
         if include_characters or not self.characters:
-            char_data = _fetch_json(CHAR_TABLE_URLS)
+            char_data = _fetch_json(_urls_for("character_table.json"))
             if char_data:
+                parsed_chars = self._parse_characters_raw(char_data)
+                seen_ids = {c.char_id for c in parsed_chars}
+                patch_data = _fetch_json(_urls_for("char_patch_table.json")) or {}
+                patch_chars = patch_data.get("patchChars") if isinstance(patch_data, dict) else None
+                if isinstance(patch_chars, dict):
+                    prof_tag = {"warrior": "近卫", "medic": "医疗", "caster": "术师"}
+                    for cid, item in patch_chars.items():
+                        if not cid.startswith("char_") or not isinstance(item, dict) or cid in seen_ids:
+                            continue
+                        prof = str(item.get("profession") or "").lower()
+                        base_name = str(item.get("name") or cid)
+                        suffix = f"（{prof_tag[prof]}）" if prof in prof_tag else ""
+                        rarity_raw = item.get("rarity", 0)
+                        if isinstance(rarity_raw, str) and rarity_raw.startswith("TIER_"):
+                            try:
+                                rarity = int(rarity_raw.split("_", 1)[1])
+                            except ValueError:
+                                rarity = 0
+                        else:
+                            rarity = int(rarity_raw or 0) + 1
+                        parsed_chars.append(
+                            CharacterInfo(
+                                char_id=cid,
+                                name=f"{base_name}{suffix}",
+                                name_en=str(item.get("appellation") or ""),
+                                rarity=rarity,
+                                profession=prof,
+                            )
+                        )
+                        seen_ids.add(cid)
+                parsed_chars.sort(key=lambda c: (-c.rarity, c.name))
+                payload = {
+                    "version": "2.0",
+                    "lastUpdate": datetime.now().strftime("%Y-%m-%d"),
+                    "totalCharacters": len(parsed_chars),
+                    "characters": [
+                        {
+                            "id": c.char_id,
+                            "name": c.name,
+                            "nameEn": c.name_en,
+                            "rarity": c.rarity,
+                            "profession": c.profession,
+                        }
+                        for c in parsed_chars
+                    ],
+                }
                 CHAR_TABLE_LOCAL.write_text(
-                    json.dumps(char_data, ensure_ascii=False),
+                    json.dumps(payload, ensure_ascii=False, indent=2),
                     encoding="utf-8",
                 )
                 c_count, _ = self.load_characters(str(CHAR_TABLE_LOCAL))

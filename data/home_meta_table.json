@@ -1,0 +1,408 @@
+{
+  "backgrounds": {
+    "bg_rhodes_day": {
+      "name": "视野",
+      "desc": "这里是罗德岛顶层甲板人员通道，你每日上班途中无比熟悉的景色。",
+      "type": "BASE"
+    },
+    "bg_rhodes_night": {
+      "name": "夜幕",
+      "desc": "你漫步在顶层甲板上，双月高挂天空，泰拉大地普通的一天就这样结束了。",
+      "type": "BASE"
+    },
+    "bg_main_victoria_1": {
+      "name": "阴云",
+      "desc": "恶意浮现，暗流涌动，阴云之下的一切故事都很难有好的结局。",
+      "type": "BASE"
+    },
+    "bg_siesta_1": {
+      "name": "假日",
+      "desc": "抛弃一切忧虑，享受短暂的休憩，对很多人来说这都是一种奢望。",
+      "type": "BASE"
+    },
+    "bg_kazimierz_1": {
+      "name": "商业",
+      "desc": "欢迎来到重商之城，挣扎在财富与贪婪中，寻找立足之地。",
+      "type": "BASE"
+    },
+    "bg_ursus_1": {
+      "name": "严冬",
+      "desc": "炉火，寒霜，风雪，人们乞求春日早至。",
+      "type": "BASE"
+    },
+    "bg_yan_1": {
+      "name": "山岳",
+      "desc": "云峦烟树，无名古亭，传说有灵来居。这是泰拉大地上少见的景色。",
+      "type": "BASE"
+    },
+    "bg_iberia_1": {
+      "name": "秘海",
+      "desc": "步履未及大地边界的人们，不知有海，更不知海洋的浩瀚。",
+      "type": "BASE"
+    },
+    "bg_anniversary_1": {
+      "name": "庆典",
+      "desc": "绚烂的烟花在天际绽开，人们同时驻足，分享这一刻的喜悦。",
+      "type": "BASE"
+    },
+    "bg_rogue_1": {
+      "name": "残垣",
+      "desc": "空荡的舞台上，你依然听到了声音。是自然的交响，还是故者的残歌？",
+      "type": "BASE"
+    },
+    "bg_rogue_2": {
+      "name": "彼端",
+      "desc": "风息与水流的尽头晨昏齐悬天际，此处在观测，此处在等待。",
+      "type": "BASE"
+    },
+    "bg_laterano_1": {
+      "name": "澄空",
+      "desc": "苦难不曾沾染这片天空，这里是不被战火波及之地，是千年和平的圣城。",
+      "type": "BASE"
+    },
+    "bg_rhine_1": {
+      "name": "林野",
+      "desc": "闭上眼吧，聆听植物们的声音。精灵说，那是它们在欢迎你。",
+      "type": "BASE"
+    },
+    "bg_kalts_1": {
+      "name": "足迹",
+      "desc": "只是荒茫时空之中的一处足迹。过去于斯折叠，未来自此展开。",
+      "type": "BASE"
+    },
+    "bg_rogue_3": {
+      "name": "始发",
+      "desc": "亘古冰原的尽头，先驱者的起点，窥视未来的眼睛。",
+      "type": "BASE"
+    },
+    "bg_rainbowsix_1": {
+      "name": "显扬",
+      "desc": "人们一般抱着两类追求到访这种地方，一类是财富，另一类则是名望的显扬。",
+      "type": "BASE"
+    },
+    "bg_rhodes_flower_1": {
+      "name": "花圃",
+      "desc": "一片花圃，一种希望。我们航行已久，我们依然相信着鲜花终会开满大地。",
+      "type": "BASE"
+    },
+    "bg_sanrio_1": {
+      "name": "甜度",
+      "desc": "这里的空气甜度无疑超标了。但生活已经很苦了，染上些甜美可爱的气息又有何不可呢？",
+      "type": "BASE"
+    },
+    "bg_sandboxv2_1": {
+      "name": "旷漠",
+      "desc": "千万年的痕迹，在这里都化为虚无。",
+      "type": "BASE"
+    },
+    "bg_dungeon_1": {
+      "name": "地城",
+      "desc": "地城层叠交错，地城杂乱无章。似乎往哪走都是出路，又似乎往哪走都会晕头转向。向上？还是向下？",
+      "type": "BASE"
+    },
+    "bg_sui_1": {
+      "name": "青穰",
+      "desc": "稻禾青青黍麦黄，锦绣长风抚青穰。",
+      "type": "BASE"
+    },
+    "bg_rogue_4": {
+      "name": "意塑",
+      "desc": "属于直觉、愿望、本能与臆想的无尽求索。",
+      "type": "BASE"
+    },
+    "bg_volcano_1": {
+      "name": "泉湾",
+      "desc": "水汽氤氲，在发梢凝成细小的水珠。跟着音乐的节拍甩甩头，给自己下一场欢快的雨。",
+      "type": "VARIABLE"
+    },
+    "bg_recalrune_1": {
+      "name": "密约",
+      "desc": "以苦痛向自我的坚持追问，藏于万重沉默后的答案，唯有信念。",
+      "type": "BASE"
+    },
+    "bg_avemujica_1": {
+      "name": "聚光",
+      "desc": "欢迎你，快来加入这场盛大的演出吧。",
+      "type": "BASE"
+    },
+    "bg_lonetrail_1": {
+      "name": "星迹",
+      "desc": "深邃宇宙的秘密，与珍藏心底的光芒，在这片繁星中重叠。",
+      "type": "VARIABLE"
+    },
+    "bg_rogue_5": {
+      "name": "游园",
+      "desc": "池平树古，不见描碑之人。桐间露落，方觉两别之怀。",
+      "type": "BASE"
+    },
+    "bg_elitelounge_1": {
+      "name": "执着",
+      "desc": "正因历经无数磨练，回望来时路的那一刻才更令人感慨万千。",
+      "type": "BASE"
+    },
+    "bg_sandboxv3_1": {
+      "name": "再启",
+      "desc": "一时的困境无法阻拦充满希望的脚步，鼓起勇气，再次出发。",
+      "type": "BASE"
+    },
+    "bg_hunter_1": {
+      "name": "结营",
+      "desc": "帐篷已然支起，据点设置完毕，狩猎行动从此开始。",
+      "type": "BASE"
+    },
+    "bg_little_pony_1": {
+      "name": "金橡树图书馆",
+      "desc": "永远的小马镇，永远的家。",
+      "type": "BASE"
+    },
+    "bg_recalrune_2": {
+      "name": "覆尘",
+      "desc": "过往的斗争都已归于尘土，追寻希望的征程却从未停止。",
+      "type": "BASE"
+    },
+    "bg_p3r_1": {
+      "name": "扬升",
+      "desc": "满目青蓝的陌生景象，深处隐约可见的机械结构。此处是何处？",
+      "type": "BASE"
+    },
+    "bg_redvelvet_1": {
+      "name": "序幕",
+      "desc": "准备好面对幕布拉开时，投向舞台中央的一众目光。",
+      "type": "BASE"
+    },
+    "bg_arcade_1": {
+      "name": "演化",
+      "desc": "到底输入什么样的操作指令，才能开启通往终极演化的隐藏关卡？",
+      "type": "BASE"
+    },
+    "bg_rogue_6": {
+      "name": "负形",
+      "desc": "奔跑吧，奔跑吧，直到将荒原甩在身后，摆脱这片土地的命运。",
+      "type": "BASE"
+    }
+  },
+  "themes": {
+    "tm_rhodes_day": {
+      "name": "日间",
+      "desc": "阳光洒落窗台，与你为伴。"
+    },
+    "tm_rhodes_night": {
+      "name": "夜间",
+      "desc": "双月掀开面纱，同你入梦。"
+    },
+    "tm_rogue_3": {
+      "name": "银凇",
+      "desc": "封冻的谶语越过时间，喃喃作响。"
+    },
+    "tm_mainline_1": {
+      "name": "迷城",
+      "desc": "薄雾混杂着硝烟，战争伴随着诡计。"
+    },
+    "tm_rainbowsix_1": {
+      "name": "围攻",
+      "desc": "战局瞬息万变。竖起耳朵，擦亮眼睛。"
+    },
+    "tm_rogue_4": {
+      "name": "词祭",
+      "desc": "思维创造的祭品，必将由言语奉上。"
+    },
+    "tm_dungeon_1": {
+      "name": "滋味",
+      "desc": "泰拉有滋有味，乘上拂遍大地的风。"
+    },
+    "tm_sui_1": {
+      "name": "大荒",
+      "desc": "地块有序地升降，人们栽种出一个又一个良田万亩的未来。"
+    },
+    "tm_arcade_1": {
+      "name": "视相",
+      "desc": "打开乐趣的博物馆，登上游戏的王座。"
+    },
+    "tm_volcano_1": {
+      "name": "梦乡",
+      "desc": "身边的一切都飘浮起来……灯光也随着心情变化。在这里，什么都不用忧虑。"
+    },
+    "tm_rogue_5": {
+      "name": "悬想",
+      "desc": "心中一点烟霞在，染去天地俱是红。"
+    },
+    "tm_avemujica_1": {
+      "name": "命运",
+      "desc": "所有登上这舞台的人，都将自身的命运倾注其中。"
+    },
+    "tm_sanrio_1": {
+      "name": "齐聚",
+      "desc": "可爱的朋友接连到来，一起享受这暖心而甜蜜的时刻吧！"
+    },
+    "tm_lonetrail_1": {
+      "name": "天想",
+      "desc": "睁开双眼，天空之上的无数神秘，此刻仿佛触手可及。"
+    },
+    "tm_kaltsit_1": {
+      "name": "重构",
+      "desc": "见证了无数的离散与结合，那双一直注视着时光变迁的眼睛，终于得以重构。"
+    },
+    "tm_hunter_1": {
+      "name": "出猎",
+      "desc": "猎人们已经准备好了，响应狩猎团的号召，一同去挑战狩猎目标吧！"
+    },
+    "tm_rogue_6": {
+      "name": "幽脉",
+      "desc": "在未曾愈合的裂痕之后，渴望与愤恨依然在等待着重生。"
+    },
+    "tm_p3r_1": {
+      "name": "月满",
+      "desc": "时不我待。一切终将走向终结。"
+    },
+    "tm_redvelvet_1": {
+      "name": "剧目",
+      "desc": "台上台下，幕前幕后，所有故事，都化作聚光灯下的一场演出。"
+    }
+  },
+  "namecards": {
+    "nc_rhodes_default": {
+      "name": "默认皮肤",
+      "desc": ""
+    },
+    "nc_rhodes_light": {
+      "name": "决意",
+      "desc": ""
+    },
+    "nc_sports_1": {
+      "name": "健将",
+      "desc": ""
+    },
+    "nc_sandbox_1": {
+      "name": "险途",
+      "desc": ""
+    },
+    "nc_as2024_dreamer": {
+      "name": "梦人",
+      "desc": ""
+    },
+    "nc_as2024_pilgrim": {
+      "name": "行者",
+      "desc": ""
+    },
+    "nc_as2024_throne": {
+      "name": "遗君",
+      "desc": ""
+    },
+    "nc_as2024_novafive": {
+      "name": "☆超新星☆",
+      "desc": ""
+    },
+    "nc_landscape_1": {
+      "name": "山水",
+      "desc": ""
+    },
+    "nc_moon_1": {
+      "name": "邀月",
+      "desc": ""
+    },
+    "nc_undertides_1": {
+      "name": "回溯",
+      "desc": ""
+    },
+    "nc_5d5_1": {
+      "name": "剧幕",
+      "desc": ""
+    },
+    "nc_movie_1": {
+      "name": "集锦",
+      "desc": ""
+    },
+    "nc_sweetness_1": {
+      "name": "甜意",
+      "desc": ""
+    },
+    "nc_as2025_EchoesoftheLegends": {
+      "name": "熠曲丰碑",
+      "desc": ""
+    },
+    "nc_as2025_DivineReverie": {
+      "name": "移星桂冠",
+      "desc": ""
+    },
+    "nc_as2025_GlazedGrace": {
+      "name": "冰纹玉釉",
+      "desc": ""
+    },
+    "nc_as2025_TheWildEra": {
+      "name": "雾色秘访",
+      "desc": ""
+    },
+    "nc_as2025_BloomsofTime": {
+      "name": "时序花圃",
+      "desc": ""
+    },
+    "nc_dragonboat_1": {
+      "name": "青漾",
+      "desc": ""
+    },
+    "nc_taiko_1": {
+      "name": "祝鼓祭",
+      "desc": ""
+    },
+    "nc_avemujica_1": {
+      "name": "永恒的演出",
+      "desc": ""
+    },
+    "nc_arc_1": {
+      "name": "弧光",
+      "desc": ""
+    },
+    "nc_6d5_1": {
+      "name": "圣境",
+      "desc": ""
+    },
+    "nc_rilakkuma_1": {
+      "name": "暖意",
+      "desc": ""
+    },
+    "nc_as2026_TheCongregation": {
+      "name": "布道人",
+      "desc": ""
+    },
+    "nc_as2026_TheScripted": {
+      "name": "戏中身",
+      "desc": ""
+    },
+    "nc_as2026_NightWatcher": {
+      "name": "渡星客",
+      "desc": ""
+    },
+    "nc_as2026_TheAphasic": {
+      "name": "失语者",
+      "desc": ""
+    },
+    "nc_sandbox2_1": {
+      "name": "演算",
+      "desc": ""
+    },
+    "nc_mh_1": {
+      "name": "一起去狩猎喵！",
+      "desc": ""
+    },
+    "nc_littlepony_1": {
+      "name": "合照",
+      "desc": ""
+    },
+    "nc_p3r_1": {
+      "name": "月落镜水",
+      "desc": ""
+    },
+    "nc_dp_1": {
+      "name": "飘游",
+      "desc": ""
+    },
+    "nc_7d5_1": {
+      "name": "炽烈",
+      "desc": ""
+    },
+    "nc_babel_1": {
+      "name": "童话的结局",
+      "desc": ""
+    }
+  }
+}

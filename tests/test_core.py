@@ -456,12 +456,13 @@ class TestVoiceAndArchive(unittest.TestCase):
                 self.assertIn("voice_text/mod.ini", names)
                 self.assertIn("voice_text/text/voice/char_002_amiya.txt", names)
                 self.assertIn("voice_audio/mod.ini", names)
-                self.assertIn("voice_audio/wav/任命助理.wav", names)
-                self.assertIn("voice_audio/wav/3星结束行动.wav", names)
+                self.assertIn("voice_audio/wav/CN_001.wav", names)
+                self.assertIn("voice_audio/wav/CN_030.wav", names)
                 audio_ini = zf.read("voice_audio/mod.ini").decode("utf-8")
                 self.assertIn("character = char_002_amiya", audio_ini)
-                self.assertIn("CN_001 = 任命助理.wav", audio_ini)
-                self.assertIn("CN_030 = 3星结束行动.wav", audio_ini)
+                self.assertIn("auto_map_by_stem = true", audio_ini)
+                self.assertNotIn("CN_001 =", audio_ini)
+                self.assertNotIn("CN_030 =", audio_ini)
 
             # Also verify importing the exported ZIP back into VoiceArchiveBundle
             reimported, _notes = import_voice_and_archive_from_paths([str(res.zip_path)])
@@ -846,6 +847,154 @@ class TestModManager(unittest.TestCase):
         self.assertTrue(hasattr(win, "btnExtractAllIllust"))
         self.assertTrue(hasattr(win, "btnExtractIllustAb"))
         self.assertTrue(hasattr(win, "btnOpenIllustExtractDir"))
+        win.close()
+        app.processEvents()
+
+
+class TestHomeUiOperatorKitAndAssetHub(unittest.TestCase):
+    def test_home_ui_meta_split_and_export(self) -> None:
+        from app.home_ui_ops import (
+            export_home_ui_mod,
+            load_home_meta_table,
+            split_wide_image_to_home_bg_pair,
+        )
+        from app.mod_manager import scan_mod_library
+
+        meta = load_home_meta_table()
+        self.assertGreaterEqual(len(meta["backgrounds"]), 30)
+        self.assertGreaterEqual(len(meta["themes"]), 15)
+        self.assertGreaterEqual(len(meta["namecards"]), 30)
+        self.assertIn("bg_anniversary_1", meta["backgrounds"])
+
+        wide = Image.new("RGBA", (1920, 1080), (40, 120, 220, 255))
+        left_im, right_im = split_wide_image_to_home_bg_pair(wide, half_width=910, height=1024)
+        self.assertEqual(left_im.size, (910, 1024))
+        self.assertEqual(right_im.size, (910, 1024))
+
+        with tempfile.TemporaryDirectory() as td:
+            res = export_home_ui_mod(
+                replacements={
+                    "bg_anniversary_1_left.png": left_im,
+                    "bg_anniversary_1_right.png": right_im,
+                    "namecardstyle_nc_rhodes_default_largebg.png": Image.new("RGBA", (128, 72), (255, 0, 0, 255)),
+                },
+                mod_name="测试主界面",
+                output_dir=td,
+                export_zip=True,
+                export_folder=True,
+            )
+            self.assertIsNotNone(res.zip_path)
+            self.assertIsNotNone(res.folder_path)
+            with zipfile.ZipFile(res.zip_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("modinfo.ini", names)
+                self.assertIn("bg_anniversary_1_left.png", names)
+                self.assertIn("bg_anniversary_1_right.png", names)
+                self.assertIn("namecardstyle_nc_rhodes_default_largebg.png", names)
+
+            # Verify Mod Manager tags it as 主界面/UI
+            _cats, mods = scan_mod_library(Path(td))
+            self.assertEqual(len(mods), 1)
+            self.assertIn("主界面/UI", mods[0].tags)
+
+    def test_operator_kit_store_renderer_and_direct_match_export(self) -> None:
+        from app.mod_manager import scan_mod_library
+        from app.operator_kit_ops import (
+            DirectMatchRule,
+            OperatorKitStore,
+            export_operator_kit_mod,
+            render_skill_description,
+            serialize_direct_match_txt,
+        )
+
+        store = OperatorKitStore()
+        self.assertGreaterEqual(store.count, 400)
+        amiya = store.get("char_002_amiya")
+        self.assertIsNotNone(amiya)
+        self.assertIsNotNone(amiya.token)
+        self.assertGreaterEqual(len(amiya.skills), 3)
+        self.assertGreaterEqual(len(amiya.modules), 1)
+
+        tpl = "最大生命值<@ba.vdown>-{-max_hp:0%}</>；攻击力<@ba.vup>+{atk:0%}</>，攻速<@ba.vup>+{attack_speed}</>"
+        bb = {"max_hp": -0.75, "atk": 0.6, "attack_speed": 60.0}
+        plain = render_skill_description(tpl, bb, rich_text=False)
+        rich = render_skill_description(tpl, bb, rich_text=True)
+        self.assertEqual(plain, "最大生命值-75%；攻击力+60%，攻速+60")
+        self.assertIn("<color=#FF6237>-75%</color>", rich)
+        self.assertIn("<color=#0098DC>+60%</color>", rich)
+
+        rules = [
+            DirectMatchRule("token", "信物", amiya.token.name, "兔兔的信物", "strict"),
+            DirectMatchRule("skill_desc", "技能", plain, "自定义技能文案", "strict"),
+            # Duplicate should be deduplicated
+            DirectMatchRule("skill_desc", "技能重复", plain, "自定义技能文案", "strict"),
+        ]
+        txt = serialize_direct_match_txt(rules, comment_header="target = char_002_amiya")
+        self.assertEqual(txt.count("[entry]"), 2)
+        self.assertIn("match_mode = strict", txt)
+        self.assertIn("兔兔的信物", txt)
+
+        with tempfile.TemporaryDirectory() as td:
+            res = export_operator_kit_mod(
+                char_id="char_002_amiya",
+                mod_name="阿米娅_角色文案",
+                output_dir=td,
+                text_rules=rules,
+                export_zip=True,
+                export_folder=True,
+            )
+            self.assertIsNotNone(res.zip_path)
+            with zipfile.ZipFile(res.zip_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("modinfo.ini", names)
+                self.assertIn("kit_text/mod.ini", names)
+                self.assertIn("kit_text/text/char_002_amiya_kit.txt", names)
+                ini = zf.read("kit_text/mod.ini").decode("utf-8")
+                self.assertIn("text_type = direct_match", ini)
+
+            _cats, mods = scan_mod_library(Path(td))
+            self.assertEqual(len(mods), 1)
+            self.assertIn("显示文本", mods[0].tags)
+
+    def test_asset_hub_metadata_and_mainwindow_7_workspaces(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt5.QtWidgets import QApplication
+        from app.asset_hub import ASSET_CATEGORIES, _logical_stem
+        from app.ui.main_window import MainWindow
+
+        self.assertGreaterEqual(len(ASSET_CATEGORIES), 10)
+        for cat in ASSET_CATEGORIES:
+            self.assertTrue(cat.title and cat.description and cat.where_in_game and cat.search_subdirs)
+        self.assertEqual(_logical_stem("[uc]tm_arcade_1.1a2b3c.ab"), "tm_arcade_1")
+        self.assertEqual(_logical_stem("skill_icons_0.c46575.ab"), "skill_icons_0")
+
+        app = QApplication.instance() or QApplication([])
+        win = MainWindow()
+        self.assertEqual(win.workspaceStack.count(), 7)
+        self.assertEqual(win.topActionsStack.count(), 7)
+        self.assertEqual(len(win._studio_actions), 5)
+
+        # Verify switching across all 7 pages updates button text, sidebar, and footer cleanly
+        win._switch_workspace(3)  # Home UI Studio
+        self.assertIn("主界面工坊", win.btnStudioMenu.text())
+        self.assertFalse(win.operatorSidebar.isVisibleTo(win))
+        self.assertTrue(win.footerBar.isVisibleTo(win))
+
+        win._switch_workspace(4)  # Operator Kit Studio
+        self.assertIn("角色工坊", win.btnStudioMenu.text())
+        self.assertTrue(win.operatorSidebar.isVisibleTo(win))
+        self.assertTrue(win.footerBar.isVisibleTo(win))
+
+        win._switch_workspace(5)  # Asset Unpack Hub
+        self.assertTrue(win.btnModeAssetHub.isChecked())
+        self.assertFalse(win.operatorSidebar.isVisibleTo(win))
+        self.assertFalse(win.footerBar.isVisibleTo(win))
+
+        win._switch_workspace(6)  # Mod Manager
+        self.assertTrue(win.btnModeMods.isChecked())
+        self.assertFalse(win.operatorSidebar.isVisibleTo(win))
+        self.assertFalse(win.footerBar.isVisibleTo(win))
+
         win.close()
         app.processEvents()
 

@@ -25,6 +25,7 @@ DEFAULT_OUTPUT_DIR: Path = APP_ROOT / "output"
 DEFAULT_EXTRACT_DIR: Path = APP_ROOT / "extracted_spine"
 DEFAULT_ILLUST_EXTRACT_DIR: Path = APP_ROOT / "extracted_illust"
 DEFAULT_VOICE_EXTRACT_DIR: Path = APP_ROOT / "extracted_voice"
+DEFAULT_ASSET_EXTRACT_DIR: Path = APP_ROOT / "extracted_assets"
 
 
 def resolve_data_file(filename: str) -> Path:
@@ -132,6 +133,7 @@ class AppSettings:
     extract_dir: str = str(DEFAULT_EXTRACT_DIR)
     illust_extract_dir: str = str(DEFAULT_ILLUST_EXTRACT_DIR)
     voice_extract_dir: str = str(DEFAULT_VOICE_EXTRACT_DIR)
+    asset_extract_dir: str = str(DEFAULT_ASSET_EXTRACT_DIR)
     characters_json_path: str = field(default_factory=detect_default_characters_json)
     game_root: str = field(default_factory=detect_default_game_root)
     export_zip: bool = True

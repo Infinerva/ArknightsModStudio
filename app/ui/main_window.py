@@ -12,6 +12,7 @@ from PIL import Image
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
+    QAction,
     QApplication,
     QButtonGroup,
     QCheckBox,
@@ -26,6 +27,7 @@ from PyQt5.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QRadioButton,
@@ -49,6 +51,7 @@ from app.ab_extractor import (
 from app.config import AppSettings
 from app.exporter import ModSlotItem, export_mod_package
 from app.gamedata import CharacterInfo, GameDataStore
+from app.home_ui_ops import export_home_ui_mod
 from app.hotkey import GlobalHotkeyManager
 from app.image_ops import (
     IllustTransform,
@@ -61,6 +64,8 @@ from app.image_ops import (
 )
 from app.mod_manager import create_category
 from app.naming import ModTargetSpec, VariantKind
+from app.operator_kit_ops import export_operator_kit_mod
+from app.ui.asset_hub_panel import AssetHubPanelWidget
 from app.ui.crop_canvas import ImageDropPreview, InteractiveCropWidget
 from app.ui.diffraction_foil import (
     DiffractionHeaderBanner,
@@ -75,8 +80,10 @@ from app.ui.diffraction_foil import (
     set_active_ui_palette,
     set_foil_style,
 )
+from app.ui.home_ui_panel import HomeUiPanelWidget
 from app.ui.illust_gallery import IllustGalleryWidget
 from app.ui.mod_manager_panel import ModManagerPanelWidget
+from app.ui.operator_kit_panel import OperatorKitPanelWidget
 from app.ui.settings_dialog import SettingsDialog
 from app.ui.spine_panel import SpinePanelWidget
 from app.ui.theme import build_diffraction_qss
@@ -274,6 +281,23 @@ class MainWindow(QMainWindow):
         self.voiceArchivePanel.extractBusyChanged.connect(self._on_voice_extract_busy)
         self.workspaceStack.addWidget(self.voiceArchivePanel)
 
+        self.homeUiPanel = HomeUiPanelWidget(
+            self.settings, lamp=self.lamp, parent=self
+        )
+        self.homeUiPanel.contentChanged.connect(self._on_home_ui_changed)
+        self.workspaceStack.addWidget(self.homeUiPanel)
+
+        self.operatorKitPanel = OperatorKitPanelWidget(
+            self.settings, self._build_current_spec, lamp=self.lamp, parent=self
+        )
+        self.operatorKitPanel.contentChanged.connect(self._on_operator_kit_changed)
+        self.workspaceStack.addWidget(self.operatorKitPanel)
+
+        self.assetHubPanel = AssetHubPanelWidget(
+            self.settings, lamp=self.lamp, parent=self
+        )
+        self.workspaceStack.addWidget(self.assetHubPanel)
+
         self.modManagerPanel = ModManagerPanelWidget(
             self.settings, lamp=self.lamp, parent=self
         )
@@ -318,34 +342,43 @@ class MainWindow(QMainWindow):
 
         lay.addSpacing(6)
 
-        # Mode switcher pills at the top (each occupies its own full page!)
-        self.btnModeIllust = FoilButton("立绘", variant="mode", lamp=self.lamp)
-        self.btnModeIllust.setCheckable(True)
-        self.btnModeIllust.setChecked(True)
-        self.btnModeIllust.clicked.connect(lambda: self._switch_workspace(0))
+        # Collapsible Top Workshop Dropdown Menu + Asset Unpack Hub + Mod Manager
+        self._studio_entries = [
+            (0, "立绘工坊", "立绘工坊 · 静态立绘 / 半身像 / 头像"),
+            (1, "小人工坊", "小人 / 动态工坊 · 战斗小人 / 基建 / 动态立绘"),
+            (2, "语音/档案工坊", "语音 / 档案工坊 · 语音音频 / 语音文案 / 档案"),
+            (3, "主界面工坊", "主界面工坊 · 主界面背景 / 主题大按钮 / 个人名片"),
+            (4, "角色工坊", "角色工坊 · 技能图标 / 信物 / 技能与模组文案"),
+        ]
+        self._active_studio_idx = 0
 
-        self.btnModeSpine = FoilButton("小人", variant="mode", lamp=self.lamp)
-        self.btnModeSpine.setCheckable(True)
-        self.btnModeSpine.clicked.connect(lambda: self._switch_workspace(1))
+        self.btnStudioMenu = FoilButton("立绘工坊 ▼", variant="mode", lamp=self.lamp)
+        self.btnStudioMenu.setCheckable(True)
+        self.btnStudioMenu.setChecked(True)
+        self.btnStudioMenu.setToolTip("展开切换各创作工坊（立绘 / 小人 / 语音档案 / 主界面 / 角色）")
+        self.btnStudioMenu.clicked.connect(self._open_studio_dropdown)
 
-        self.btnModeVoice = FoilButton("语音/档案", variant="mode", lamp=self.lamp)
-        self.btnModeVoice.setCheckable(True)
-        self.btnModeVoice.clicked.connect(lambda: self._switch_workspace(2))
+        self.studioMenu = QMenu(self)
+        self._studio_actions: Dict[int, QAction] = {}
+        for s_idx, _short_name, menu_title in self._studio_entries:
+            act = QAction(menu_title, self)
+            act.setCheckable(True)
+            act.setChecked(s_idx == 0)
+            act.triggered.connect(lambda _=False, target=s_idx: self._switch_workspace(target))
+            self.studioMenu.addAction(act)
+            self._studio_actions[s_idx] = act
+
+        self.btnModeAssetHub = FoilButton("解包中心", variant="mode", lamp=self.lamp)
+        self.btnModeAssetHub.setCheckable(True)
+        self.btnModeAssetHub.setToolTip("零本地缓存占用的全游戏分类素材库，支持按需预览、BGM/音效试听与导出")
+        self.btnModeAssetHub.clicked.connect(lambda: self._switch_workspace(5))
 
         self.btnModeMods = FoilButton("模组管理", variant="mode", lamp=self.lamp)
         self.btnModeMods.setCheckable(True)
-        self.btnModeMods.clicked.connect(lambda: self._switch_workspace(3))
+        self.btnModeMods.clicked.connect(lambda: self._switch_workspace(6))
 
-        self.modeGroup = QButtonGroup(self)
-        self.modeGroup.setExclusive(True)
-        self.modeGroup.addButton(self.btnModeIllust)
-        self.modeGroup.addButton(self.btnModeSpine)
-        self.modeGroup.addButton(self.btnModeVoice)
-        self.modeGroup.addButton(self.btnModeMods)
-
-        lay.addWidget(self.btnModeIllust)
-        lay.addWidget(self.btnModeSpine)
-        lay.addWidget(self.btnModeVoice)
+        lay.addWidget(self.btnStudioMenu)
+        lay.addWidget(self.btnModeAssetHub)
         lay.addWidget(self.btnModeMods)
 
         lay.addStretch(1)
@@ -430,7 +463,71 @@ class MainWindow(QMainWindow):
         a2_lay.addWidget(self.btnTopOpenVoiceDir)
         self.topActionsStack.addWidget(act2)
 
-        # Page 3 top actions: Mod Manager & Safe M4A Launcher
+        # Page 3 top actions: Home UI Studio
+        act_home = QWidget()
+        act_home.setStyleSheet("background: transparent;")
+        ah_lay = QHBoxLayout(act_home)
+        ah_lay.setContentsMargins(0, 0, 0, 0)
+        ah_lay.setSpacing(6)
+
+        self.btnTopWideSplit = FoilButton("宽屏图切分左右", variant="light", lamp=self.lamp)
+        self.btnTopWideSplit.clicked.connect(lambda: self.homeUiPanel.trigger_wide_image_split())
+        ah_lay.addWidget(self.btnTopWideSplit)
+
+        self.btnTopExtractHomeAll = FoilButton("导出原图", variant="ring", lamp=self.lamp)
+        self.btnTopExtractHomeAll.clicked.connect(lambda: self.homeUiPanel.trigger_extract_all_slots())
+        ah_lay.addWidget(self.btnTopExtractHomeAll)
+
+        self.btnTopOpenHomeExtract = FoilButton("提取目录", variant="ring", lamp=self.lamp)
+        self.btnTopOpenHomeExtract.clicked.connect(lambda: self.homeUiPanel.trigger_open_extract_dir())
+        ah_lay.addWidget(self.btnTopOpenHomeExtract)
+
+        self.btnTopClearHome = FoilButton("清空替换", variant="ring", lamp=self.lamp)
+        self.btnTopClearHome.clicked.connect(lambda: self.homeUiPanel.trigger_clear_all())
+        ah_lay.addWidget(self.btnTopClearHome)
+        self.topActionsStack.addWidget(act_home)
+
+        # Page 4 top actions: Operator Kit Studio
+        act_kit = QWidget()
+        act_kit.setStyleSheet("background: transparent;")
+        ak_lay = QHBoxLayout(act_kit)
+        ak_lay.setContentsMargins(0, 0, 0, 0)
+        ak_lay.setSpacing(6)
+
+        self.btnTopExtractSkillIcons = FoilButton("提取技能图标", variant="light", lamp=self.lamp)
+        self.btnTopExtractSkillIcons.clicked.connect(lambda: self.operatorKitPanel.trigger_extract_skill_icons())
+        ak_lay.addWidget(self.btnTopExtractSkillIcons)
+
+        self.btnTopOpenKitExtract = FoilButton("图标目录", variant="ring", lamp=self.lamp)
+        self.btnTopOpenKitExtract.clicked.connect(lambda: self.operatorKitPanel.trigger_open_extract_dir())
+        ak_lay.addWidget(self.btnTopOpenKitExtract)
+
+        self.btnTopClearKit = FoilButton("清空修改", variant="ring", lamp=self.lamp)
+        self.btnTopClearKit.clicked.connect(lambda: self.operatorKitPanel.trigger_clear_all())
+        ak_lay.addWidget(self.btnTopClearKit)
+        self.topActionsStack.addWidget(act_kit)
+
+        # Page 5 top actions: Asset Unpack Hub
+        act_hub = QWidget()
+        act_hub.setStyleSheet("background: transparent;")
+        ab_lay = QHBoxLayout(act_hub)
+        ab_lay.setContentsMargins(0, 0, 0, 0)
+        ab_lay.setSpacing(6)
+
+        self.btnTopOpenAnyAb = FoilButton("打开任意 .ab…", variant="light", lamp=self.lamp)
+        self.btnTopOpenAnyAb.clicked.connect(lambda: self.assetHubPanel.trigger_open_custom_ab())
+        ab_lay.addWidget(self.btnTopOpenAnyAb)
+
+        self.btnTopRefreshHub = FoilButton("刷新索引", variant="ring", lamp=self.lamp)
+        self.btnTopRefreshHub.clicked.connect(lambda: self.assetHubPanel.trigger_refresh())
+        ab_lay.addWidget(self.btnTopRefreshHub)
+
+        self.btnTopOpenAssetDir = FoilButton("导出目录", variant="ring", lamp=self.lamp)
+        self.btnTopOpenAssetDir.clicked.connect(lambda: self.assetHubPanel.trigger_open_extract_dir())
+        ab_lay.addWidget(self.btnTopOpenAssetDir)
+        self.topActionsStack.addWidget(act_hub)
+
+        # Page 6 top actions: Mod Manager & Safe M4A Launcher
         act3 = QWidget()
         act3.setStyleSheet("background: transparent;")
         a3_lay = QHBoxLayout(act3)
@@ -500,7 +597,8 @@ class MainWindow(QMainWindow):
 
         data_row = QHBoxLayout()
         data_row.setSpacing(6)
-        self.btnSyncSkins = QPushButton("同步皮肤表")
+        self.btnSyncSkins = QPushButton("同步干员/皮肤")
+        self.btnSyncSkins.setToolTip("在线拉取最新官方干员名册与全皮肤表（支持最新更新）")
         self.btnSyncSkins.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
         self.btnSyncSkins.clicked.connect(self._on_sync_online)
         data_row.addWidget(self.btnSyncSkins, 1)
@@ -1183,23 +1281,70 @@ class MainWindow(QMainWindow):
             self.illustGallery.shutdown()
         if hasattr(self, "voiceArchivePanel"):
             self.voiceArchivePanel.shutdown()
+        if hasattr(self, "homeUiPanel"):
+            self.homeUiPanel.shutdown()
+        if hasattr(self, "operatorKitPanel"):
+            self.operatorKitPanel.shutdown()
+        if hasattr(self, "assetHubPanel"):
+            self.assetHubPanel.shutdown()
         super().closeEvent(event)
+
+    def _open_studio_dropdown(self) -> None:
+        # Keep checked visual state synced with active workspace
+        cur = self.workspaceStack.currentIndex()
+        self.btnStudioMenu.setChecked(cur in (0, 1, 2, 3, 4))
+        for s_idx, act in self._studio_actions.items():
+            act.setChecked(s_idx == cur)
+        pos = self.btnStudioMenu.mapToGlobal(self.btnStudioMenu.rect().bottomLeft())
+        self.studioMenu.exec_(pos)
 
     def _switch_workspace(self, idx: int) -> None:
         self.workspaceStack.setCurrentIndex(idx)
         self.topActionsStack.setCurrentIndex(idx)
-        self.btnModeIllust.setChecked(idx == 0)
-        self.btnModeSpine.setChecked(idx == 1)
-        self.btnModeVoice.setChecked(idx == 2)
-        self.btnModeMods.setChecked(idx == 3)
-        # Give Mod Manager full window width and hide export bar on Mod Manager page
+
+        in_studio = idx in (0, 1, 2, 3, 4)
+        if in_studio:
+            self._active_studio_idx = idx
+            for s_idx, short_name, _menu_title in self._studio_entries:
+                if s_idx == idx:
+                    self.btnStudioMenu.setText(f"{short_name} ▼")
+                    break
+        self.btnStudioMenu.setChecked(in_studio)
+        self.btnModeAssetHub.setChecked(idx == 5)
+        self.btnModeMods.setChecked(idx == 6)
+
+        # Show left Operator Sidebar only on operator-scoped studios (0, 1, 2, 4)
         if hasattr(self, "operatorSidebar"):
-            self.operatorSidebar.setVisible(idx != 3)
+            self.operatorSidebar.setVisible(idx in (0, 1, 2, 4))
+        # Show bottom Export Footer Bar on all 5 creation studios (0..4)
         if hasattr(self, "footerBar"):
-            self.footerBar.setVisible(idx != 3)
-        if idx == 3 and hasattr(self, "modManagerPanel"):
+            self.footerBar.setVisible(in_studio)
+        # Queue controls apply to operator form bundling (pages 0, 1, 2)
+        show_queue = idx in (0, 1, 2)
+        if hasattr(self, "btnAddQueue"):
+            self.btnAddQueue.setVisible(show_queue)
+        if hasattr(self, "btnManageQueue"):
+            self.btnManageQueue.setVisible(show_queue)
+
+        if idx == 6 and hasattr(self, "modManagerPanel"):
             self.modManagerPanel.refresh_library()
-        else:
+        elif idx == 5 and hasattr(self, "assetHubPanel"):
+            self.assetHubPanel.ensure_loaded()
+        elif idx == 4 and hasattr(self, "operatorKitPanel"):
+            self.operatorKitPanel.refresh_target_operator()
+            self._update_auto_mod_name()
+        elif idx == 3 and hasattr(self, "homeUiPanel"):
+            self.homeUiPanel.ensure_loaded()
+            self._update_auto_mod_name()
+        elif in_studio:
+            self._update_auto_mod_name()
+
+    def _on_home_ui_changed(self) -> None:
+        if self.workspaceStack.currentIndex() == 3:
+            self._update_auto_mod_name()
+
+    def _on_operator_kit_changed(self) -> None:
+        if self.workspaceStack.currentIndex() == 4:
             self._update_auto_mod_name()
 
     def _on_voice_archive_changed(self) -> None:
@@ -1283,6 +1428,8 @@ class MainWindow(QMainWindow):
         self._update_auto_mod_name()
         self.spinePanel.refresh_target_labels()
         self.voiceArchivePanel.refresh_target_labels()
+        if hasattr(self, "operatorKitPanel"):
+            self.operatorKitPanel.refresh_target_operator()
         self._refresh_export_preview()
 
     def _populate_skin_combo(self, ch: CharacterInfo) -> None:
@@ -1304,6 +1451,8 @@ class MainWindow(QMainWindow):
         self._update_auto_mod_name()
         self.spinePanel.refresh_target_labels()
         self.voiceArchivePanel.refresh_target_labels()
+        if hasattr(self, "operatorKitPanel"):
+            self.operatorKitPanel.refresh_target_operator()
         self._refresh_export_preview()
 
     def _on_skin_combo_changed(self, idx: int) -> None:
@@ -1317,6 +1466,8 @@ class MainWindow(QMainWindow):
         self._update_auto_mod_name()
         self.spinePanel.refresh_target_labels()
         self.voiceArchivePanel.refresh_target_labels()
+        if hasattr(self, "operatorKitPanel"):
+            self.operatorKitPanel.refresh_target_operator()
         self._refresh_export_preview()
 
     def _on_skin_input_changed(self) -> None:
@@ -1325,6 +1476,8 @@ class MainWindow(QMainWindow):
         self._update_auto_mod_name()
         self.spinePanel.refresh_target_labels()
         self.voiceArchivePanel.refresh_target_labels()
+        if hasattr(self, "operatorKitPanel"):
+            self.operatorKitPanel.refresh_target_operator()
         self._refresh_export_preview()
 
     def _on_pick_characters_json(self) -> None:
@@ -1351,15 +1504,20 @@ class MainWindow(QMainWindow):
         self.btnSyncSkins.setEnabled(False)
         self.btnSyncSkins.setText("同步中…")
         self._sync_worker = OnlineSyncWorker(
-            self.store, include_chars=(len(self.store.characters) == 0)
+            self.store, include_chars=True
         )
         self._sync_worker.finishedSignal.connect(self._on_sync_done)
         self._sync_worker.start()
 
     def _on_sync_done(self, ok: bool, msg: str) -> None:
         self.btnSyncSkins.setEnabled(True)
-        self.btnSyncSkins.setText("同步皮肤表")
+        self.btnSyncSkins.setText("同步干员/皮肤")
         if ok:
+            from app.gamedata import CHAR_TABLE_LOCAL
+
+            if CHAR_TABLE_LOCAL.is_file():
+                self.settings.characters_json_path = str(CHAR_TABLE_LOCAL)
+                self.settings.save()
             self.statusBadge.setText(
                 f"干员 {len(self.store.characters)} · 皮肤 {self.store.skin_count} 套"
             )
@@ -1971,8 +2129,23 @@ class MainWindow(QMainWindow):
     def _update_auto_mod_name(self) -> None:
         if self._mod_name_edited:
             return
+        ws_idx = self.workspaceStack.currentIndex() if hasattr(self, "workspaceStack") else 0
+        if ws_idx == 3 and hasattr(self, "homeUiPanel"):
+            name = self.homeUiPanel.suggested_mod_name()
+            self.modNameInput.blockSignals(True)
+            self.modNameInput.setText(name)
+            self.modNameInput.blockSignals(False)
+            return
+
         spec = self._build_current_spec()
         if not spec:
+            return
+
+        if ws_idx == 4:
+            name = f"{spec.char_name}_角色工坊"
+            self.modNameInput.blockSignals(True)
+            self.modNameInput.setText(name)
+            self.modNameInput.blockSignals(False)
             return
 
         has_img = any(
@@ -1982,7 +2155,7 @@ class MainWindow(QMainWindow):
         has_spine = hasattr(self, "spinePanel") and self.spinePanel.has_any_enabled_content()
         va_bundle = self.voiceArchivePanel.get_bundle_copy() if hasattr(self, "voiceArchivePanel") else None
         has_va = va_bundle is not None and va_bundle.has_any_content()
-        in_voice_tab = hasattr(self, "workspaceStack") and self.workspaceStack.currentIndex() == 2
+        in_voice_tab = ws_idx == 2
 
         if (in_voice_tab or has_va) and not has_img and not has_spine:
             # Voice & Archive are shared across E1/E2; omit _精一/_精二 unless skin-exclusive voice is targeted
@@ -2090,12 +2263,7 @@ class MainWindow(QMainWindow):
             self.btnRightManifest.setText(f"导出清单 ({len(seen) + 1})")
 
     def _on_export_clicked(self) -> None:
-        slots = self._effective_export_slots()
-        if not slots:
-            QMessageBox.warning(self, "无法导出", "请先选择干员并导入立绘图片或小人资源。")
-            return
-
-        mod_name = self.modNameInput.text().strip() or slots[0].spec.default_mod_name()
+        ws_idx = self.workspaceStack.currentIndex() if hasattr(self, "workspaceStack") else 0
         out_dir = self.outDirInput.text().strip()
         want_zip = self.chkExportZip.isChecked()
         want_folder = self.chkExportFolder.isChecked()
@@ -2107,6 +2275,20 @@ class MainWindow(QMainWindow):
         if (want_zip or want_folder) and not out_dir:
             QMessageBox.warning(self, "未设置输出目录", "请选择导出保存目录。")
             return
+
+        if ws_idx == 3:
+            self._export_home_ui_workspace(out_dir, want_zip, want_folder, want_install)
+            return
+        if ws_idx == 4:
+            self._export_operator_kit_workspace(out_dir, want_zip, want_folder, want_install)
+            return
+
+        slots = self._effective_export_slots()
+        if not slots:
+            QMessageBox.warning(self, "无法导出", "请先选择干员并导入立绘图片或小人资源。")
+            return
+
+        mod_name = self.modNameInput.text().strip() or slots[0].spec.default_mod_name()
 
         QApplication.setOverrideCursor(Qt.WaitCursor)
         result = None
@@ -2143,6 +2325,111 @@ class MainWindow(QMainWindow):
         if installed_path is not None and hasattr(self, "modManagerPanel"):
             self.modManagerPanel.refresh_library()
 
+        self._show_export_success_dialog(result, installed_path)
+
+    def _export_home_ui_workspace(
+        self, out_dir: str, want_zip: bool, want_folder: bool, want_install: bool
+    ) -> None:
+        replacements = self.homeUiPanel.get_replacements_copy()
+        if not replacements:
+            QMessageBox.warning(self, "无法导出", "请先在「主界面工坊」导入或切分至少一张替换图。")
+            return
+        mod_name = self.modNameInput.text().strip() or self.homeUiPanel.suggested_mod_name()
+
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        result = None
+        installed_path: Optional[Path] = None
+        try:
+            if want_zip or want_folder:
+                result = export_home_ui_mod(
+                    replacements=replacements,
+                    mod_name=mod_name,
+                    output_dir=out_dir,
+                    export_zip=want_zip,
+                    export_folder=want_folder,
+                )
+            if want_install:
+                cat = self.modManagerPanel.current_target_category()
+                cat_dir = create_category(self.settings.mod_library_dir, cat)
+                inst_res = export_home_ui_mod(
+                    replacements=replacements,
+                    mod_name=mod_name,
+                    output_dir=cat_dir,
+                    export_zip=False,
+                    export_folder=True,
+                )
+                installed_path = inst_res.folder_path
+                if result is None:
+                    result = inst_res
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.critical(self, "导出失败", str(exc))
+            return
+        QApplication.restoreOverrideCursor()
+        self.settings.save()
+        if installed_path is not None and hasattr(self, "modManagerPanel"):
+            self.modManagerPanel.refresh_library()
+        self._show_export_success_dialog(result, installed_path)
+
+    def _export_operator_kit_workspace(
+        self, out_dir: str, want_zip: bool, want_folder: bool, want_install: bool
+    ) -> None:
+        rules = self.operatorKitPanel.collect_direct_match_rules()
+        icons = self.operatorKitPanel.get_icon_replacements()
+        if not rules and not icons:
+            QMessageBox.warning(
+                self, "无法导出", "请先在「角色工坊」替换至少一个技能图标，或修改任意技能/信物/模组文案。"
+            )
+            return
+        spec = self._build_current_spec()
+        cid = spec.char_id if spec else ""
+        default_name = f"{spec.char_name}_角色工坊" if spec else "角色工坊_Mod"
+        mod_name = self.modNameInput.text().strip() or default_name
+
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        result = None
+        installed_path: Optional[Path] = None
+        try:
+            if want_zip or want_folder:
+                result = export_operator_kit_mod(
+                    char_id=cid,
+                    mod_name=mod_name,
+                    output_dir=out_dir,
+                    game_root=self.settings.game_root,
+                    text_rules=rules,
+                    skill_icon_replacements=icons,
+                    skill_icon_index=self.operatorKitPanel.icon_index,
+                    export_zip=want_zip,
+                    export_folder=want_folder,
+                )
+            if want_install:
+                cat = self.modManagerPanel.current_target_category()
+                cat_dir = create_category(self.settings.mod_library_dir, cat)
+                inst_res = export_operator_kit_mod(
+                    char_id=cid,
+                    mod_name=mod_name,
+                    output_dir=cat_dir,
+                    game_root=self.settings.game_root,
+                    text_rules=rules,
+                    skill_icon_replacements=icons,
+                    skill_icon_index=self.operatorKitPanel.icon_index,
+                    export_zip=False,
+                    export_folder=True,
+                )
+                installed_path = inst_res.folder_path
+                if result is None:
+                    result = inst_res
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.critical(self, "导出失败", str(exc))
+            return
+        QApplication.restoreOverrideCursor()
+        self.settings.save()
+        if installed_path is not None and hasattr(self, "modManagerPanel"):
+            self.modManagerPanel.refresh_library()
+        self._show_export_success_dialog(result, installed_path)
+
+    def _show_export_success_dialog(self, result, installed_path: Optional[Path]) -> None:
         artifacts = []
         if result and result.zip_path:
             artifacts.append(f"ZIP 包：{result.zip_path}")
