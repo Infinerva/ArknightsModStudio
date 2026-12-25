@@ -49,6 +49,7 @@ from app.ab_extractor import (
     extract_and_save_operator_illust,
 )
 from app.config import AppSettings
+from app.dyn_illust_ops import export_dyn_illust_mod
 from app.exporter import ModSlotItem, export_mod_package
 from app.gamedata import CharacterInfo, GameDataStore
 from app.home_ui_ops import export_home_ui_mod
@@ -80,6 +81,7 @@ from app.ui.diffraction_foil import (
     set_active_ui_palette,
     set_foil_style,
 )
+from app.ui.dyn_illust_panel import DynIllustPanelWidget
 from app.ui.home_ui_panel import HomeUiPanelWidget
 from app.ui.illust_gallery import IllustGalleryWidget
 from app.ui.mod_manager_panel import ModManagerPanelWidget
@@ -293,6 +295,13 @@ class MainWindow(QMainWindow):
         self.operatorKitPanel.contentChanged.connect(self._on_operator_kit_changed)
         self.workspaceStack.addWidget(self.operatorKitPanel)
 
+        self.dynIllustPanel = DynIllustPanelWidget(
+            self.settings, self._build_current_spec, lamp=self.lamp, parent=self
+        )
+        self.dynIllustPanel.contentChanged.connect(self._on_dyn_illust_changed)
+        self.dynIllustPanel.extractBusyChanged.connect(self._on_dyn_extract_busy)
+        self.workspaceStack.addWidget(self.dynIllustPanel)
+
         self.assetHubPanel = AssetHubPanelWidget(
             self.settings, lamp=self.lamp, parent=self
         )
@@ -345,7 +354,8 @@ class MainWindow(QMainWindow):
         # Collapsible Top Workshop Dropdown Menu + Asset Unpack Hub + Mod Manager
         self._studio_entries = [
             (0, "立绘工坊", "立绘工坊 · 静态立绘 / 半身像 / 头像"),
-            (1, "小人工坊", "小人 / 动态工坊 · 战斗小人 / 基建 / 动态立绘"),
+            (5, "动态立绘工坊", "动态立绘工坊 · 原版改图回填 / 粒子特效 / 外部换绑"),
+            (1, "小人工坊", "小人工坊 · 战斗正面 / 战斗背面 / 基建小人"),
             (2, "语音/档案工坊", "语音 / 档案工坊 · 语音音频 / 语音文案 / 档案"),
             (3, "主界面工坊", "主界面工坊 · 主界面背景 / 主题大按钮 / 个人名片"),
             (4, "角色工坊", "角色工坊 · 技能图标 / 信物 / 技能与模组文案"),
@@ -355,7 +365,7 @@ class MainWindow(QMainWindow):
         self.btnStudioMenu = FoilButton("立绘工坊 ▼", variant="mode", lamp=self.lamp)
         self.btnStudioMenu.setCheckable(True)
         self.btnStudioMenu.setChecked(True)
-        self.btnStudioMenu.setToolTip("展开切换各创作工坊（立绘 / 小人 / 语音档案 / 主界面 / 角色）")
+        self.btnStudioMenu.setToolTip("展开切换各创作工坊（立绘 / 动态立绘 / 小人 / 语音档案 / 主界面 / 角色）")
         self.btnStudioMenu.clicked.connect(self._open_studio_dropdown)
 
         self.studioMenu = QMenu(self)
@@ -371,11 +381,11 @@ class MainWindow(QMainWindow):
         self.btnModeAssetHub = FoilButton("解包中心", variant="mode", lamp=self.lamp)
         self.btnModeAssetHub.setCheckable(True)
         self.btnModeAssetHub.setToolTip("零本地缓存占用的全游戏分类素材库，支持按需预览、BGM/音效试听与导出")
-        self.btnModeAssetHub.clicked.connect(lambda: self._switch_workspace(5))
+        self.btnModeAssetHub.clicked.connect(lambda: self._switch_workspace(6))
 
         self.btnModeMods = FoilButton("模组管理", variant="mode", lamp=self.lamp)
         self.btnModeMods.setCheckable(True)
-        self.btnModeMods.clicked.connect(lambda: self._switch_workspace(6))
+        self.btnModeMods.clicked.connect(lambda: self._switch_workspace(7))
 
         lay.addWidget(self.btnStudioMenu)
         lay.addWidget(self.btnModeAssetHub)
@@ -507,7 +517,32 @@ class MainWindow(QMainWindow):
         ak_lay.addWidget(self.btnTopClearKit)
         self.topActionsStack.addWidget(act_kit)
 
-        # Page 5 top actions: Asset Unpack Hub
+        # Page 5 top actions: Dynamic Illustration Studio
+        act_dyn = QWidget()
+        act_dyn.setStyleSheet("background: transparent;")
+        ad_lay = QHBoxLayout(act_dyn)
+        ad_lay.setContentsMargins(0, 0, 0, 0)
+        ad_lay.setSpacing(6)
+
+        self.btnTopExtractDyn = FoilButton("提取动态立绘", variant="light", lamp=self.lamp)
+        self.btnTopExtractDyn.clicked.connect(lambda: self.dynIllustPanel.trigger_extract_from_game())
+        ad_lay.addWidget(self.btnTopExtractDyn)
+
+        self.btnTopExtractDynAb = FoilButton("从 .ab 提取", variant="ring", lamp=self.lamp)
+        self.btnTopExtractDynAb.clicked.connect(lambda: self.dynIllustPanel.trigger_extract_from_ab())
+        ad_lay.addWidget(self.btnTopExtractDynAb)
+
+        self.btnTopImportDyn = FoilButton("导入外部/安卓包", variant="ring", lamp=self.lamp)
+        self.btnTopImportDyn.setToolTip("支持导入 .zip（含安卓 .ab 动态包）、.ab、或 .skel/.json/.atlas/.png 三件套")
+        self.btnTopImportDyn.clicked.connect(lambda: self.dynIllustPanel.trigger_import_external())
+        ad_lay.addWidget(self.btnTopImportDyn)
+
+        self.btnTopOpenDynDir = FoilButton("拆图目录", variant="ring", lamp=self.lamp)
+        self.btnTopOpenDynDir.clicked.connect(lambda: self.dynIllustPanel.trigger_open_extract_dir())
+        ad_lay.addWidget(self.btnTopOpenDynDir)
+        self.topActionsStack.addWidget(act_dyn)
+
+        # Page 6 top actions: Asset Unpack Hub
         act_hub = QWidget()
         act_hub.setStyleSheet("background: transparent;")
         ab_lay = QHBoxLayout(act_hub)
@@ -1208,6 +1243,9 @@ class MainWindow(QMainWindow):
         if hasattr(self, "spinePanel"):
             self.spinePanel.assembledView.update()
             self.spinePanel.atlasView.update()
+        if hasattr(self, "dynIllustPanel"):
+            self.dynIllustPanel.assembledView.update()
+            self.dynIllustPanel.atlasView.update()
         if hasattr(self, "modManagerPanel"):
             self.modManagerPanel.refresh_theme_colors()
         self.lamp.refresh_all()
@@ -1285,6 +1323,8 @@ class MainWindow(QMainWindow):
             self.homeUiPanel.shutdown()
         if hasattr(self, "operatorKitPanel"):
             self.operatorKitPanel.shutdown()
+        if hasattr(self, "dynIllustPanel"):
+            self.dynIllustPanel.shutdown()
         if hasattr(self, "assetHubPanel"):
             self.assetHubPanel.shutdown()
         super().closeEvent(event)
@@ -1292,7 +1332,7 @@ class MainWindow(QMainWindow):
     def _open_studio_dropdown(self) -> None:
         # Keep checked visual state synced with active workspace
         cur = self.workspaceStack.currentIndex()
-        self.btnStudioMenu.setChecked(cur in (0, 1, 2, 3, 4))
+        self.btnStudioMenu.setChecked(cur in (0, 1, 2, 3, 4, 5))
         for s_idx, act in self._studio_actions.items():
             act.setChecked(s_idx == cur)
         pos = self.btnStudioMenu.mapToGlobal(self.btnStudioMenu.rect().bottomLeft())
@@ -1302,7 +1342,7 @@ class MainWindow(QMainWindow):
         self.workspaceStack.setCurrentIndex(idx)
         self.topActionsStack.setCurrentIndex(idx)
 
-        in_studio = idx in (0, 1, 2, 3, 4)
+        in_studio = idx in (0, 1, 2, 3, 4, 5)
         if in_studio:
             self._active_studio_idx = idx
             for s_idx, short_name, _menu_title in self._studio_entries:
@@ -1310,13 +1350,13 @@ class MainWindow(QMainWindow):
                     self.btnStudioMenu.setText(f"{short_name} ▼")
                     break
         self.btnStudioMenu.setChecked(in_studio)
-        self.btnModeAssetHub.setChecked(idx == 5)
-        self.btnModeMods.setChecked(idx == 6)
+        self.btnModeAssetHub.setChecked(idx == 6)
+        self.btnModeMods.setChecked(idx == 7)
 
-        # Show left Operator Sidebar only on operator-scoped studios (0, 1, 2, 4)
+        # Show left Operator Sidebar only on operator-scoped studios (0, 1, 2, 4, 5)
         if hasattr(self, "operatorSidebar"):
-            self.operatorSidebar.setVisible(idx in (0, 1, 2, 4))
-        # Show bottom Export Footer Bar on all 5 creation studios (0..4)
+            self.operatorSidebar.setVisible(idx in (0, 1, 2, 4, 5))
+        # Show bottom Export Footer Bar on all 6 creation studios (0..5)
         if hasattr(self, "footerBar"):
             self.footerBar.setVisible(in_studio)
         # Queue controls apply to operator form bundling (pages 0, 1, 2)
@@ -1326,10 +1366,13 @@ class MainWindow(QMainWindow):
         if hasattr(self, "btnManageQueue"):
             self.btnManageQueue.setVisible(show_queue)
 
-        if idx == 6 and hasattr(self, "modManagerPanel"):
+        if idx == 7 and hasattr(self, "modManagerPanel"):
             self.modManagerPanel.refresh_library()
-        elif idx == 5 and hasattr(self, "assetHubPanel"):
+        elif idx == 6 and hasattr(self, "assetHubPanel"):
             self.assetHubPanel.ensure_loaded()
+        elif idx == 5 and hasattr(self, "dynIllustPanel"):
+            self.dynIllustPanel.refresh_target_labels()
+            self._update_auto_mod_name()
         elif idx == 4 and hasattr(self, "operatorKitPanel"):
             self.operatorKitPanel.refresh_target_operator()
             self._update_auto_mod_name()
@@ -1346,6 +1389,15 @@ class MainWindow(QMainWindow):
     def _on_operator_kit_changed(self) -> None:
         if self.workspaceStack.currentIndex() == 4:
             self._update_auto_mod_name()
+
+    def _on_dyn_illust_changed(self) -> None:
+        if self.workspaceStack.currentIndex() == 5:
+            self._update_auto_mod_name()
+
+    def _on_dyn_extract_busy(self, busy: bool) -> None:
+        self.btnTopExtractDyn.setEnabled(not busy)
+        self.btnTopExtractDynAb.setEnabled(not busy)
+        self.btnTopExtractDyn.setText("提取中…" if busy else "提取动态立绘")
 
     def _on_voice_archive_changed(self) -> None:
         self._update_auto_mod_name()
@@ -1430,6 +1482,8 @@ class MainWindow(QMainWindow):
         self.voiceArchivePanel.refresh_target_labels()
         if hasattr(self, "operatorKitPanel"):
             self.operatorKitPanel.refresh_target_operator()
+        if hasattr(self, "dynIllustPanel"):
+            self.dynIllustPanel.refresh_target_labels()
         self._refresh_export_preview()
 
     def _populate_skin_combo(self, ch: CharacterInfo) -> None:
@@ -1453,6 +1507,8 @@ class MainWindow(QMainWindow):
         self.voiceArchivePanel.refresh_target_labels()
         if hasattr(self, "operatorKitPanel"):
             self.operatorKitPanel.refresh_target_operator()
+        if hasattr(self, "dynIllustPanel"):
+            self.dynIllustPanel.refresh_target_labels()
         self._refresh_export_preview()
 
     def _on_skin_combo_changed(self, idx: int) -> None:
@@ -1468,6 +1524,8 @@ class MainWindow(QMainWindow):
         self.voiceArchivePanel.refresh_target_labels()
         if hasattr(self, "operatorKitPanel"):
             self.operatorKitPanel.refresh_target_operator()
+        if hasattr(self, "dynIllustPanel"):
+            self.dynIllustPanel.refresh_target_labels()
         self._refresh_export_preview()
 
     def _on_skin_input_changed(self) -> None:
@@ -1478,6 +1536,8 @@ class MainWindow(QMainWindow):
         self.voiceArchivePanel.refresh_target_labels()
         if hasattr(self, "operatorKitPanel"):
             self.operatorKitPanel.refresh_target_operator()
+        if hasattr(self, "dynIllustPanel"):
+            self.dynIllustPanel.refresh_target_labels()
         self._refresh_export_preview()
 
     def _on_pick_characters_json(self) -> None:
@@ -2147,6 +2207,13 @@ class MainWindow(QMainWindow):
             self.modNameInput.setText(name)
             self.modNameInput.blockSignals(False)
             return
+        if ws_idx == 5:
+            suffix = spec.skin_name if (spec.variant == "skin" and spec.skin_name) else "精二"
+            name = f"{spec.char_name}_{suffix}_动态立绘"
+            self.modNameInput.blockSignals(True)
+            self.modNameInput.setText(name)
+            self.modNameInput.blockSignals(False)
+            return
 
         has_img = any(
             x is not None
@@ -2282,6 +2349,9 @@ class MainWindow(QMainWindow):
         if ws_idx == 4:
             self._export_operator_kit_workspace(out_dir, want_zip, want_folder, want_install)
             return
+        if ws_idx == 5:
+            self._export_dyn_illust_workspace(out_dir, want_zip, want_folder, want_install)
+            return
 
         slots = self._effective_export_slots()
         if not slots:
@@ -2413,6 +2483,61 @@ class MainWindow(QMainWindow):
                     text_rules=rules,
                     skill_icon_replacements=icons,
                     skill_icon_index=self.operatorKitPanel.icon_index,
+                    export_zip=False,
+                    export_folder=True,
+                )
+                installed_path = inst_res.folder_path
+                if result is None:
+                    result = inst_res
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.critical(self, "导出失败", str(exc))
+            return
+        QApplication.restoreOverrideCursor()
+        self.settings.save()
+        if installed_path is not None and hasattr(self, "modManagerPanel"):
+            self.modManagerPanel.refresh_library()
+        self._show_export_success_dialog(result, installed_path)
+
+    def _export_dyn_illust_workspace(
+        self, out_dir: str, want_zip: bool, want_folder: bool, want_install: bool
+    ) -> None:
+        proj = self.dynIllustPanel.get_project()
+        if not proj.has_any_content():
+            QMessageBox.warning(
+                self, "无法导出", "请先在「动态立绘工坊」提取、导入或生成动态立绘。"
+            )
+            return
+        spec = self._build_current_spec()
+        if spec is None:
+            QMessageBox.warning(self, "未选择干员", "请先在左侧选择目标干员与形态。")
+            return
+        mod_name = self.modNameInput.text().strip() or f"{spec.char_name}_动态立绘"
+        only_tex = self.dynIllustPanel.only_textures_mode()
+
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        result = None
+        installed_path: Optional[Path] = None
+        try:
+            if want_zip or want_folder:
+                result = export_dyn_illust_mod(
+                    project=proj,
+                    spec=spec,
+                    mod_name=mod_name,
+                    output_dir=out_dir,
+                    only_textures=only_tex,
+                    export_zip=want_zip,
+                    export_folder=want_folder,
+                )
+            if want_install:
+                cat = self.modManagerPanel.current_target_category()
+                cat_dir = create_category(self.settings.mod_library_dir, cat)
+                inst_res = export_dyn_illust_mod(
+                    project=proj,
+                    spec=spec,
+                    mod_name=mod_name,
+                    output_dir=cat_dir,
+                    only_textures=only_tex,
                     export_zip=False,
                     export_folder=True,
                 )

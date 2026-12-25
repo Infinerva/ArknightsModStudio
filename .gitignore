@@ -10,6 +10,7 @@ output/
 extracted_illust/
 extracted_spine/
 extracted_voice/
+extracted_assets/
 mod_library/
 
 # Python caches

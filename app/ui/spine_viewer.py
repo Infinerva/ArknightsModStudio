@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from PIL import Image
-from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import (
     QBrush,
     QColor,
@@ -100,56 +100,42 @@ def _point_in_triangle_barycentric(
     return None
 
 
-def render_assembled_to_qimage(
+def _paint_parts_onto_painter(
+    painter: QPainter,
     assembled: AssembledSpine,
-    page_images: List[Image.Image],
-    canvas_size: int = 720,
-) -> Tuple[QImage, float, float, float]:
-    """Render all assembled parts onto a transparent QImage.
-
-    Returns:
-        (qimage, scale, origin_x, origin_y) where screen_x = origin_x + wx * scale,
-        screen_y = origin_y - wy * scale (Spine Y-up -> Qt Y-down).
-    """
-    img = QImage(canvas_size, canvas_size, QImage.Format_RGBA8888)
-    img.fill(Qt.transparent)
-
-    if not assembled.parts or not page_images:
-        return img, 1.0, canvas_size / 2.0, canvas_size / 2.0
-
-    min_x, min_y, max_x, max_y = assembled.bounds
-    bw = max(10.0, max_x - min_x)
-    bh = max(10.0, max_y - min_y)
-    pad = canvas_size * 0.08
-    scale = min((canvas_size - 2 * pad) / bw, (canvas_size - 2 * pad) / bh)
-    cx = (min_x + max_x) / 2.0
-    cy = (min_y + max_y) / 2.0
-    origin_x = canvas_size / 2.0 - cx * scale
-    origin_y = canvas_size / 2.0 + cy * scale
-
-    page_pixmaps = [pil_to_qpixmap(p) for p in page_images]
-
-    painter = QPainter(img)
-    # Disable path antialiasing on shared mesh triangle clip edges to eliminate hairline seams
-    painter.setRenderHint(QPainter.Antialiasing, False)
-    painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
-
-    def to_px(wx: float, wy: float) -> Tuple[float, float]:
-        return (origin_x + wx * scale, origin_y - wy * scale)
-
+    page_pixmaps: List[QPixmap],
+    to_px,
+    *,
+    hidden_regions: Optional[Set[str]] = None,
+    clip_px_rect: Optional[Tuple[float, float, float, float]] = None,
+) -> None:
+    """Shared crisp triangle/mesh painter used by both full-canvas and HD viewport renders."""
+    hidden = hidden_regions or set()
     for part in assembled.parts:
+        if part.region.name in hidden:
+            continue
         pidx = part.region.page_index
         if not (0 <= pidx < len(page_pixmaps)):
             continue
         pm = page_pixmaps[pidx]
+
+        # Fast viewport AABB culling when rendering a zoomed-in region
+        if clip_px_rect is not None and part.world_points:
+            cx0, cy0, cx1, cy1 = clip_px_rect
+            pts_px = [to_px(wx, wy) for wx, wy in part.world_points]
+            xs = [p[0] for p in pts_px]
+            ys = [p[1] for p in pts_px]
+            if max(xs) < cx0 or min(xs) > cx1 or max(ys) < cy0 or min(ys) > cy1:
+                continue
+        else:
+            pts_px = None
+
         painter.setOpacity(max(0.0, min(1.0, part.alpha)))
 
         if part.kind == "region" and len(part.world_points) == 4:
-            # 4 world corners [BL, TL, TR, BR]
-            dst = [to_px(wx, wy) for wx, wy in part.world_points]
+            dst = pts_px if pts_px is not None else [to_px(wx, wy) for wx, wy in part.world_points]
             reg = part.region
             if reg.rotate == 90:
-                # Packed 90 deg CCW: BL->(x+h, y+w), TL->(x, y+w), TR->(x, y), BR->(x+h, y)
                 src = [
                     (float(reg.x + reg.height), float(reg.y + reg.width)),
                     (float(reg.x), float(reg.y + reg.width)),
@@ -181,7 +167,7 @@ def render_assembled_to_qimage(
                 painter.restore()
 
         elif part.kind == "mesh" and part.triangles and part.atlas_uvs:
-            dst_all = [to_px(wx, wy) for wx, wy in part.world_points]
+            dst_all = pts_px if pts_px is not None else [to_px(wx, wy) for wx, wy in part.world_points]
             uv_all = part.atlas_uvs
             n_pts = min(len(dst_all), len(uv_all))
             for i0, i1, i2 in part.triangles:
@@ -203,25 +189,84 @@ def render_assembled_to_qimage(
                 painter.drawPixmap(0, 0, pm)
                 painter.restore()
 
+
+def render_assembled_to_qimage(
+    assembled: AssembledSpine,
+    page_images: List[Image.Image],
+    canvas_size: int = 1024,
+    *,
+    page_pixmaps: Optional[List[QPixmap]] = None,
+    hidden_regions: Optional[Set[str]] = None,
+) -> Tuple[QImage, float, float, float]:
+    """Render all assembled parts onto a transparent QImage.
+
+    Returns:
+        (qimage, scale, origin_x, origin_y) where screen_x = origin_x + wx * scale,
+        screen_y = origin_y - wy * scale (Spine Y-up -> Qt Y-down).
+    """
+    img = QImage(canvas_size, canvas_size, QImage.Format_RGBA8888)
+    img.fill(Qt.transparent)
+
+    if not assembled.parts or (not page_images and not page_pixmaps):
+        return img, 1.0, canvas_size / 2.0, canvas_size / 2.0
+
+    min_x, min_y, max_x, max_y = assembled.bounds
+    bw = max(10.0, max_x - min_x)
+    bh = max(10.0, max_y - min_y)
+    pad = canvas_size * 0.08
+    scale = min((canvas_size - 2 * pad) / bw, (canvas_size - 2 * pad) / bh)
+    cx = (min_x + max_x) / 2.0
+    cy = (min_y + max_y) / 2.0
+    origin_x = canvas_size / 2.0 - cx * scale
+    origin_y = canvas_size / 2.0 + cy * scale
+
+    pixmaps = page_pixmaps if page_pixmaps is not None else [pil_to_qpixmap(p) for p in page_images]
+
+    painter = QPainter(img)
+    # Disable path antialiasing on shared mesh triangle clip edges to eliminate hairline seams
+    painter.setRenderHint(QPainter.Antialiasing, False)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+
+    def to_px(wx: float, wy: float) -> Tuple[float, float]:
+        return (origin_x + wx * scale, origin_y - wy * scale)
+
+    _paint_parts_onto_painter(
+        painter,
+        assembled,
+        pixmaps,
+        to_px,
+        hidden_regions=hidden_regions,
+    )
     painter.end()
     return img, scale, origin_x, origin_y
 
 
 class SpineAssembledWidget(QWidget):
-    """Interactive in-game assembled Spine chibi viewer with click-to-select body parts."""
+    """Interactive in-game assembled Spine viewer with HD zoom re-render & layer X-ray."""
 
     partSelected = pyqtSignal(str, str)  # (region_name, slot_name)
 
-    def __init__(self, lamp: Optional[FoilLampController] = None, parent=None) -> None:
+    def __init__(
+        self,
+        lamp: Optional[FoilLampController] = None,
+        *,
+        canvas_size: int = 1024,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self._lamp = lamp
         self._assembled: Optional[AssembledSpine] = None
         self._page_images: List[Image.Image] = []
+        self._page_pixmaps: List[QPixmap] = []
         self._rendered_pm: Optional[QPixmap] = None
+        self._hd_viewport_pm: Optional[QPixmap] = None
+        self._hd_viewport_rect = QRectF()
+        self._hd_viewport_key: Optional[Tuple] = None
         self._render_scale = 1.0
         self._render_ox = 0.0
         self._render_oy = 0.0
-        self._canvas_size = 720
+        self._canvas_size = max(512, int(canvas_size))
+        self._hidden_regions: Set[str] = set()
         self._selected_region_name: str = ""
         self._hover_region_name: str = ""
         self._zoom = 1.0
@@ -230,6 +275,11 @@ class SpineAssembledWidget(QWidget):
         self._pan_start = QPointF()
         self._draw_rect = QRectF()
         self._error_text: str = ""
+
+        self._hd_timer = QTimer(self)
+        self._hd_timer.setSingleShot(True)
+        self._hd_timer.setInterval(110)
+        self._hd_timer.timeout.connect(self._rebuild_hd_viewport)
 
         self.setMouseTracking(True)
         self.setMinimumSize(300, 320)
@@ -241,23 +291,141 @@ class SpineAssembledWidget(QWidget):
         assembled: Optional[AssembledSpine],
         page_images: List[Image.Image],
         error_text: str = "",
+        *,
+        preserve_view: bool = False,
+        hidden_regions: Optional[Set[str]] = None,
     ) -> None:
         self._assembled = assembled
         self._page_images = page_images
-        self._selected_region_name = ""
-        self._hover_region_name = ""
-        self._zoom = 1.0
-        self._pan = QPointF(0.0, 0.0)
+        self._page_pixmaps = [pil_to_qpixmap(p) for p in page_images] if page_images else []
+        if hidden_regions is not None:
+            self._hidden_regions = set(hidden_regions)
+        elif not preserve_view:
+            self._hidden_regions.clear()
+        if not preserve_view:
+            self._selected_region_name = ""
+            self._hover_region_name = ""
+            self._zoom = 1.0
+            self._pan = QPointF(0.0, 0.0)
         self._error_text = error_text
+        self._invalidate_hd_viewport()
+        self._rebuild_base_pixmap()
+        if preserve_view and self._zoom > 1.2:
+            self._schedule_hd_viewport()
+        self.update()
 
-        if assembled is not None and assembled.parts and page_images:
-            qimg, sc, ox, oy = render_assembled_to_qimage(assembled, page_images, self._canvas_size)
+    def set_hidden_regions(self, hidden_regions: Set[str]) -> None:
+        new_set = set(hidden_regions)
+        if new_set == self._hidden_regions:
+            return
+        self._hidden_regions = new_set
+        self._invalidate_hd_viewport()
+        self._rebuild_base_pixmap()
+        if self._zoom > 1.2:
+            self._rebuild_hd_viewport()
+        self.update()
+
+    def set_custom_draw_order(self, top_to_bottom_regions: List[str]) -> None:
+        """Reorder `self._assembled.parts` to match a top-to-bottom region list and re-render."""
+        if self._assembled is None or not self._assembled.parts:
+            return
+        bottom_to_top = list(reversed(top_to_bottom_regions))
+        rank = {name: idx for idx, name in enumerate(bottom_to_top)}
+        fallback_base = len(bottom_to_top)
+        self._assembled.parts = [
+            p
+            for _k, p in sorted(
+                enumerate(self._assembled.parts),
+                key=lambda pair: (rank.get(pair[1].region.name, fallback_base + pair[0]), pair[0]),
+            )
+        ]
+        self._invalidate_hd_viewport()
+        self._rebuild_base_pixmap()
+        if self._zoom > 1.2:
+            self._rebuild_hd_viewport()
+        self.update()
+
+    def _rebuild_base_pixmap(self) -> None:
+        if self._assembled is not None and self._assembled.parts and self._page_pixmaps:
+            qimg, sc, ox, oy = render_assembled_to_qimage(
+                self._assembled,
+                self._page_images,
+                self._canvas_size,
+                page_pixmaps=self._page_pixmaps,
+                hidden_regions=self._hidden_regions,
+            )
             self._rendered_pm = QPixmap.fromImage(qimg)
             self._render_scale = sc
             self._render_ox = ox
             self._render_oy = oy
         else:
             self._rendered_pm = None
+
+    def _invalidate_hd_viewport(self) -> None:
+        self._hd_viewport_pm = None
+        self._hd_viewport_key = None
+
+    def _schedule_hd_viewport(self) -> None:
+        if self._assembled is None or not self._page_pixmaps:
+            return
+        if self._zoom <= 1.2:
+            self._invalidate_hd_viewport()
+            return
+        self._hd_timer.start()
+
+    def _rebuild_hd_viewport(self) -> None:
+        if self._assembled is None or not self._page_pixmaps or self._zoom <= 1.2:
+            self._invalidate_hd_viewport()
+            return
+        outer = QRectF(self.rect()).adjusted(6, 6, -6, -6)
+        if outer.width() < 20 or outer.height() < 20:
+            return
+        draw_rect = self._compute_draw_rect()
+        if draw_rect.width() <= 1:
+            return
+
+        dpr = max(1.0, min(2.0, float(self.devicePixelRatioF())))
+        img_w = max(16, int(round(outer.width() * dpr)))
+        img_h = max(16, int(round(outer.height() * dpr)))
+        view_key = (
+            img_w,
+            img_h,
+            round(self._zoom, 4),
+            round(self._pan.x(), 2),
+            round(self._pan.y(), 2),
+            len(self._hidden_regions),
+        )
+        if self._hd_viewport_key == view_key and self._hd_viewport_pm is not None:
+            return
+
+        qimg = QImage(img_w, img_h, QImage.Format_RGBA8888)
+        qimg.fill(Qt.transparent)
+        painter = QPainter(qimg)
+        painter.setRenderHint(QPainter.Antialiasing, False)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+
+        # Map world (wx, wy) directly into native HD viewport pixels (0..img_w, 0..img_h)
+        k_scale = (draw_rect.width() / float(self._canvas_size)) * dpr
+        ox_px = (draw_rect.left() - outer.left()) * dpr + self._render_ox * k_scale
+        oy_px = (draw_rect.top() - outer.top()) * dpr + self._render_oy * k_scale
+        w_scale = self._render_scale * k_scale
+
+        def to_px(wx: float, wy: float) -> Tuple[float, float]:
+            return (ox_px + wx * w_scale, oy_px - wy * w_scale)
+
+        _paint_parts_onto_painter(
+            painter,
+            self._assembled,
+            self._page_pixmaps,
+            to_px,
+            hidden_regions=self._hidden_regions,
+            clip_px_rect=(-4.0, -4.0, float(img_w + 4), float(img_h + 4)),
+        )
+        painter.end()
+
+        self._hd_viewport_pm = QPixmap.fromImage(qimg)
+        self._hd_viewport_rect = outer
+        self._hd_viewport_key = view_key
         self.update()
 
     def set_selected_region(self, region_name: str) -> None:
@@ -268,7 +436,14 @@ class SpineAssembledWidget(QWidget):
     def reset_view(self) -> None:
         self._zoom = 1.0
         self._pan = QPointF(0.0, 0.0)
+        self._invalidate_hd_viewport()
         self.update()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._invalidate_hd_viewport()
+        if self._zoom > 1.2:
+            self._schedule_hd_viewport()
 
     def _compute_draw_rect(self) -> QRectF:
         outer = QRectF(self.rect()).adjusted(8, 8, -8, -8)
@@ -302,8 +477,10 @@ class SpineAssembledWidget(QWidget):
             return None
         wx, wy = world
 
-        # Walk reverse draw order (topmost visible part first)
+        # Walk reverse draw order (topmost visible part first, skipping X-ray hidden parts!)
         for part in reversed(self._assembled.parts):
+            if part.region.name in self._hidden_regions:
+                continue
             pidx = part.region.page_index
             if not (0 <= pidx < len(self._page_images)):
                 continue
@@ -373,6 +550,7 @@ class SpineAssembledWidget(QWidget):
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._dragging_pan:
             self._pan = QPointF(event.pos()) - self._pan_start
+            self._invalidate_hd_viewport()
             self.update()
             return
         if self._assembled is not None and self._rendered_pm is not None:
@@ -388,6 +566,7 @@ class SpineAssembledWidget(QWidget):
         if self._dragging_pan:
             self._dragging_pan = False
             self.setCursor(Qt.ArrowCursor)
+            self._schedule_hd_viewport()
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -398,8 +577,20 @@ class SpineAssembledWidget(QWidget):
         delta = event.angleDelta().y()
         if delta == 0:
             return
-        factor = 1.12 if delta > 0 else 0.89
-        self._zoom = max(0.5, min(4.5, self._zoom * factor))
+        old_zoom = self._zoom
+        factor = 1.18 if delta > 0 else (1.0 / 1.18)
+        new_zoom = max(0.5, min(12.0, old_zoom * factor))
+        if abs(new_zoom - old_zoom) < 1e-5:
+            return
+
+        # Keep the point under the mouse cursor fixed while zooming (Photoshop/Spine feel!)
+        outer = QRectF(self.rect()).adjusted(8, 8, -8, -8)
+        cursor_rel = QPointF(event.pos()) - outer.center()
+        ratio = new_zoom / old_zoom
+        self._pan = cursor_rel - (cursor_rel - self._pan) * ratio
+        self._zoom = new_zoom
+        self._invalidate_hd_viewport()
+        self._schedule_hd_viewport()
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -426,13 +617,20 @@ class SpineAssembledWidget(QWidget):
 
         painter.save()
         painter.setClipRect(outer)
-        painter.drawPixmap(
-            self._draw_rect,
-            self._rendered_pm,
-            QRectF(0, 0, self._rendered_pm.width(), self._rendered_pm.height()),
-        )
+        if self._hd_viewport_pm is not None and self._zoom > 1.2:
+            painter.drawPixmap(
+                self._hd_viewport_rect,
+                self._hd_viewport_pm,
+                QRectF(0, 0, self._hd_viewport_pm.width(), self._hd_viewport_pm.height()),
+            )
+        else:
+            painter.drawPixmap(
+                self._draw_rect,
+                self._rendered_pm,
+                QRectF(0, 0, self._rendered_pm.width(), self._rendered_pm.height()),
+            )
 
-        # Draw iridescent highlight outline for hovered / selected part on assembled chibi
+        # Draw iridescent highlight outline for hovered / selected part on assembled view
         if self._assembled is not None:
             shift = (self._lamp.norm_x * 0.75 + self._lamp.phase * 0.04) if self._lamp else 0.35
             sel_color = sample_diffraction_color(shift + 0.18, light_mode=False, alpha=245)
@@ -446,7 +644,7 @@ class SpineAssembledWidget(QWidget):
                 (self._hover_region_name, QColor(220, 225, 245, 140), 1.2),
                 (self._selected_region_name, sel_color, 2.2),
             ):
-                if not target_name:
+                if not target_name or target_name in self._hidden_regions:
                     continue
                 for part in self._assembled.parts:
                     if part.region.name != target_name:
@@ -487,9 +685,9 @@ class SpineAssembledWidget(QWidget):
         painter.drawRoundedRect(outer, 8, 8)
 
         label_text = (
-            f"已选部位：{self._selected_region_name}  （滚轮缩放 · 右键拖拽）"
+            f"已选零件：{self._selected_region_name}  （滚轮缩放 · 右键拖拽）"
             if self._selected_region_name
-            else "左键点击小人任意部位定位部件  ·  滚轮缩放  ·  右键拖拽"
+            else "左键点击画面任意部位定位零件  ·  滚轮缩放  ·  右键拖拽"
         )
         pill = QRectF(outer.left() + 10, outer.bottom() - 32, outer.width() - 20, 24)
         painter.setPen(QPen(frame_c, 1.0))

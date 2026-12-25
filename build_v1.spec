@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller build specification for 方舟模组工坊 V1.0.0 (Diffraction Foil)."""
+"""PyInstaller build specification for 方舟模组工坊 V1.2.0 (Diffraction Foil)."""
 
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
@@ -91,7 +91,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="方舟模组工坊_V1",
+    name="方舟模组工坊_V1.2",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -112,5 +112,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="方舟模组工坊_V1.0.0",
+    name="方舟模组工坊_V1.2.0",
 )

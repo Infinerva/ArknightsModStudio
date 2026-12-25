@@ -339,7 +339,7 @@ def _extract_slot_from_sda(
 
 
 def extract_spine_from_ab(
-    ab_path: str | Path,
+    ab_path: str | Path | bytes | bytearray,
     *,
     skin_filter: str = "",
     merge_split_alpha: bool = True,
@@ -361,7 +361,7 @@ def extract_spine_from_ab(
 
     CompressionHelper.DECOMPRESSION_MAP[CompressionFlags.LZHAM] = decompress_lz4ak
 
-    env = UnityPy.load(str(ab_path))
+    env = UnityPy.load(bytes(ab_path) if isinstance(ab_path, (bytes, bytearray)) else str(ab_path))
     by_pid: Dict[int, object] = {obj.path_id: obj for obj in env.objects}
 
     # Map MonoBehaviour component path_id -> owning GameObject name

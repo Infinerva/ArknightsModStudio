@@ -987,11 +987,11 @@ class TestHomeUiOperatorKitAndAssetHub(unittest.TestCase):
 
         app = QApplication.instance() or QApplication([])
         win = MainWindow()
-        self.assertEqual(win.workspaceStack.count(), 7)
-        self.assertEqual(win.topActionsStack.count(), 7)
-        self.assertEqual(len(win._studio_actions), 5)
+        self.assertEqual(win.workspaceStack.count(), 8)
+        self.assertEqual(win.topActionsStack.count(), 8)
+        self.assertEqual(len(win._studio_actions), 6)
 
-        # Verify switching across all 7 pages updates button text, sidebar, and footer cleanly
+        # Verify switching across all 8 pages updates button text, sidebar, and footer cleanly
         win._switch_workspace(3)  # Home UI Studio
         self.assertIn("主界面工坊", win.btnStudioMenu.text())
         self.assertFalse(win.operatorSidebar.isVisibleTo(win))
@@ -1002,18 +1002,245 @@ class TestHomeUiOperatorKitAndAssetHub(unittest.TestCase):
         self.assertTrue(win.operatorSidebar.isVisibleTo(win))
         self.assertTrue(win.footerBar.isVisibleTo(win))
 
-        win._switch_workspace(5)  # Asset Unpack Hub
+        win._switch_workspace(5)  # Dynamic Illustration Studio
+        self.assertIn("动态立绘工坊", win.btnStudioMenu.text())
+        self.assertTrue(win.operatorSidebar.isVisibleTo(win))
+        self.assertTrue(win.footerBar.isVisibleTo(win))
+
+        win._switch_workspace(6)  # Asset Unpack Hub
         self.assertTrue(win.btnModeAssetHub.isChecked())
         self.assertFalse(win.operatorSidebar.isVisibleTo(win))
         self.assertFalse(win.footerBar.isVisibleTo(win))
 
-        win._switch_workspace(6)  # Mod Manager
+        win._switch_workspace(7)  # Mod Manager
         self.assertTrue(win.btnModeMods.isChecked())
         self.assertFalse(win.operatorSidebar.isVisibleTo(win))
         self.assertFalse(win.footerBar.isVisibleTo(win))
 
         win.close()
         app.processEvents()
+
+    def test_dyn_illust_part_repack_version_tweak_and_export(self) -> None:
+        import json
+        from app.dyn_illust_ops import (
+            DynIllustProject,
+            apply_json_skeleton_tweaks,
+            detect_spine_version,
+            export_all_regions_to_dir,
+            export_dyn_illust_mod,
+            extract_region_upright,
+            import_dyn_illust_from_paths,
+            inspect_json_skeleton,
+            repack_region_into_page,
+            repack_regions_from_dir,
+        )
+        from app.mod_manager import scan_mod_library
+        from app.spine_ops import SpineBundleSlot
+        from app.spine_renderer import AtlasRegion, assemble_spine_setup_pose
+
+        # 1. Upright extract & lossless repack of a rotate=90 region (zero bleed to neighbors!)
+        page = Image.new("RGBA", (128, 128), (10, 20, 30, 255))
+        reg = AtlasRegion(
+            name="hair_front",
+            page_index=0,
+            x=10,
+            y=20,
+            width=30,
+            height=20,
+            orig_w=30,
+            orig_h=20,
+            offset_x=0,
+            offset_y=0,
+            rotate=90,
+        )
+        upright = extract_region_upright(page, reg)
+        self.assertEqual(upright.size, (30, 20))
+        edited = Image.new("RGBA", (30, 20), (240, 80, 160, 255))
+        repacked = repack_region_into_page(page, reg, edited)
+        self.assertEqual(repacked.getpixel((15, 25)), (240, 80, 160, 255))
+        self.assertEqual(repacked.getpixel((5, 5)), (10, 20, 30, 255))
+        self.assertEqual(repacked.getpixel((35, 25)), (10, 20, 30, 255))
+
+        # 2. Spine 3.8.99 JSON version check + setup-pose render + JSON root/slot tweaks
+        sample_atlas = (
+            "\ndyn_illust_char_002_amiya.png\n"
+            "size: 256,256\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n"
+            "bg_part\n  rotate: false\n  xy: 4, 4\n  size: 100, 100\n  orig: 100, 100\n  offset: 0, 0\n  index: -1\n"
+            "hero_part\n  rotate: false\n  xy: 110, 4\n  size: 100, 100\n  orig: 100, 100\n  offset: 0, 0\n  index: -1\n"
+        )
+        sample_json = {
+            "skeleton": {"hash": "test", "spine": "3.8.99", "width": 200, "height": 200},
+            "bones": [{"name": "root"}],
+            "slots": [
+                {"name": "layer_1", "bone": "root", "attachment": "bg_part"},
+                {"name": "layer_2", "bone": "root", "attachment": "hero_part"},
+            ],
+            "skins": [
+                {
+                    "name": "default",
+                    "attachments": {
+                        "layer_1": {"bg_part": {"width": 100, "height": 100}},
+                        "layer_2": {"hero_part": {"width": 100, "height": 100}},
+                    },
+                }
+            ],
+            "animations": {"Idle": {}},
+        }
+        slot = SpineBundleSlot(
+            kind="dyn_illust",
+            enabled=True,
+            skel_bytes=json.dumps(sample_json).encode("utf-8"),
+            skel_ext=".json",
+            skel_source_name="dyn_illust_char_002_amiya.json",
+            atlas_text=sample_atlas,
+            atlas_source_name="dyn_illust_char_002_amiya.atlas",
+            textures=[("dyn_illust_char_002_amiya.png", Image.new("RGBA", (256, 256), (40, 60, 120, 255)))],
+        )
+        ver, ok38, _msg = detect_spine_version(slot.skel_bytes, slot.skel_ext)
+        self.assertTrue(ok38)
+        self.assertTrue(ver.startswith("3.8"))
+
+        assembled = assemble_spine_setup_pose(slot.skel_bytes, slot.skel_ext, slot.atlas_text)
+        self.assertEqual(len(assembled.parts), 2)
+
+        summary = inspect_json_skeleton(slot.skel_bytes)
+        self.assertIsNotNone(summary)
+        self.assertIn("Idle", summary.animations)
+        tweaked = apply_json_skeleton_tweaks(
+            slot.skel_bytes, scale_mul=1.25, offset_x=30.0, offset_y=-15.0, hidden_slots={"layer_1"}
+        )
+        t_summary = inspect_json_skeleton(tweaked)
+        self.assertAlmostEqual(t_summary.root_scale, 1.25, places=3)
+        self.assertAlmostEqual(t_summary.root_x, 30.0, places=2)
+        self.assertEqual(dict(t_summary.slots)["layer_1"], "")
+        self.assertNotEqual(dict(t_summary.slots)["layer_2"], "")
+
+        # 3. Batch export all parts + batch repack + full export ZIP/folder + reimport + ModManager tag
+        with tempfile.TemporaryDirectory() as td:
+            parts_dir = Path(td) / "parts"
+            saved_parts = export_all_regions_to_dir(slot.atlas_text, [slot.textures[0][1]], parts_dir)
+            self.assertEqual(len(saved_parts), 2)
+            Image.new("RGBA", (100, 100), (0, 255, 128, 255)).save(saved_parts[0], format="PNG")
+            new_pages, repacked_cnt = repack_regions_from_dir(slot.atlas_text, [slot.textures[0][1]], parts_dir)
+            self.assertEqual(repacked_cnt, 2)
+            slot.textures[0] = (slot.textures[0][0], new_pages[0])
+
+            proj = DynIllustProject(main_slot=slot)
+            spec = ModTargetSpec("char_002_amiya", "阿米娅", "base_e2")
+            out_dir = Path(td) / "out"
+            res = export_dyn_illust_mod(
+                project=proj,
+                spec=spec,
+                mod_name="阿米娅_动态立绘测试",
+                output_dir=out_dir,
+                export_zip=True,
+                export_folder=True,
+            )
+            self.assertIsNotNone(res.zip_path)
+            with zipfile.ZipFile(res.zip_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("modinfo.ini", names)
+                self.assertIn("spine/dyn_illust_char_002_amiya.json", names)
+                self.assertIn("spine/dyn_illust_char_002_amiya.atlas", names)
+                self.assertIn("spine/dyn_illust_char_002_amiya.png", names)
+
+            reimp = import_dyn_illust_from_paths([res.zip_path])
+            self.assertIsNotNone(reimp.main_slot)
+            self.assertTrue(reimp.main_slot.has_content())
+
+            _cats, mods = scan_mod_library(out_dir)
+            self.assertEqual(len(mods), 1)
+            self.assertIn("动态立绘", mods[0].tags)
+
+            # 4. Verify Spine 3.8.75 version patching (binary .skel + .json) & untrimmed images/ workspace export
+            from app.dyn_illust_ops import (
+                export_spine_3875_workspace,
+                extract_region_for_spine_images,
+                patch_spine_version_for_3875,
+            )
+
+            # Binary .skel header: len(hash)+1 + hash + len("3.8.99")+1 + "3.8.99" + payload
+            fake_skel = b"\x05abcd\x073.8.99\x01\x02\x03TAIL"
+            patched_b, orig_v, changed = patch_spine_version_for_3875(fake_skel, ".skel")
+            self.assertTrue(changed)
+            self.assertEqual(orig_v, "3.8.99")
+            self.assertTrue(patched_b.endswith(b"\x01\x02\x03TAIL"))
+            ver_after, ok_after, _ = detect_spine_version(patched_b, ".skel")
+            self.assertEqual(ver_after, "3.8.75")
+            self.assertTrue(ok_after)
+
+            # Untrimmed canvas restoration check (orig 60x50, trimmed 20x10 at offset_x=10, offset_y=5 -> py=50-5-10=35)
+            reg_trim = AtlasRegion(
+                name="sub/part_a",
+                page_index=0,
+                x=0,
+                y=0,
+                width=20,
+                height=10,
+                orig_w=60,
+                orig_h=50,
+                offset_x=10,
+                offset_y=5,
+                rotate=0,
+            )
+            pg_src = Image.new("RGBA", (64, 64), (200, 100, 50, 255))
+            restored = extract_region_for_spine_images(pg_src, reg_trim)
+            self.assertEqual(restored.size, (60, 50))
+            self.assertEqual(restored.getpixel((12, 37)), (200, 100, 50, 255))
+            self.assertEqual(restored.getpixel((0, 0)), (0, 0, 0, 0))
+
+            ws_dir = Path(td) / "spine3875_ws"
+            skel_fp, img_cnt, ov, was_p = export_spine_3875_workspace(slot, ws_dir, stem="dyn_illust_char_002_amiya")
+            self.assertTrue(skel_fp.is_file())
+            self.assertEqual(img_cnt, 2)
+            self.assertEqual(ov, "3.8.99")
+            self.assertTrue(was_p)
+            self.assertTrue((ws_dir / "images" / "bg_part.png").is_file())
+            self.assertTrue((ws_dir / "images" / "hero_part.png").is_file())
+            self.assertTrue((ws_dir / "Spine_3.8.75_导入说明.txt").is_file())
+
+            # 5. Verify JSON slot draw-order reordering + Panel layer reorder / Undo / Redo / hide-filtered
+            from app.dyn_illust_ops import reorder_json_skeleton_slots_by_regions
+
+            # Originally layer_1 (bg_part) is bottom (index 0) and layer_2 (hero_part) is top (index 1)
+            # Passing top_to_bottom = ["bg_part", "hero_part"] puts bg_part ON TOP (index 1)!
+            reordered_b = reorder_json_skeleton_slots_by_regions(slot.skel_bytes, ["bg_part", "hero_part"])
+            re_summary = inspect_json_skeleton(reordered_b)
+            self.assertEqual([s[0] for s in re_summary.slots], ["layer_2", "layer_1"])
+
+            os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+            from PyQt5.QtWidgets import QApplication
+            from app.config import AppSettings
+            from app.ui.dyn_illust_panel import DynIllustPanelWidget
+
+            app = QApplication.instance() or QApplication([])
+            panel = DynIllustPanelWidget(AppSettings(), lambda: spec)
+            panel._project = DynIllustProject(main_slot=slot)
+            panel._capture_base_json()
+            panel._capture_orig_page_snapshots()
+            panel._refresh_all_views()
+            self.assertEqual(panel._draw_order_regions, ["hero_part", "bg_part"])
+
+            # Move bg_part UP -> becomes topmost, JSON updated, undo restores, redo re-applies
+            panel._select_region("bg_part", from_assembled=False)
+            panel._move_selected_layer(-1)
+            self.assertEqual(panel._draw_order_regions, ["bg_part", "hero_part"])
+            self.assertEqual([s[0] for s in inspect_json_skeleton(panel._project.main_slot.skel_bytes).slots], ["layer_2", "layer_1"])
+
+            panel.trigger_undo()
+            self.assertEqual(panel._draw_order_regions, ["hero_part", "bg_part"])
+            panel.trigger_redo()
+            self.assertEqual(panel._draw_order_regions, ["bg_part", "hero_part"])
+
+            # Filter "hero" -> 1-click hide filtered -> only hero_part hidden -> undo restores
+            panel.layerFilterInput.setText("hero")
+            panel._set_filtered_layers_hidden(True)
+            self.assertIn("hero_part", panel._xray_hidden_regions)
+            self.assertNotIn("bg_part", panel._xray_hidden_regions)
+            panel.trigger_undo()
+            self.assertNotIn("hero_part", panel._xray_hidden_regions)
+            panel.close()
+            app.processEvents()
 
 
 if __name__ == "__main__":

@@ -232,6 +232,7 @@ def _inspect_mod_stats_and_keys(
     """
     tags_found: List[str] = []
     has_illust = False
+    has_dyn_illust = False
     has_spine = False
     has_voice = False
     has_archive = False
@@ -293,7 +294,13 @@ def _inspect_mod_stats_and_keys(
             low = fn.lower()
             stem = Path(fn).stem
 
-            if low.endswith(".skel") or low.endswith(".atlas") or "/spine" in rlow:
+            if (
+                "dyn_illust_" in low
+                or "entry_dyn_illust_" in low
+                or "dyn_portrait_" in low
+            ) and (low.endswith((".skel", ".json", ".atlas", ".png"))):
+                has_dyn_illust = True
+            elif low.endswith(".skel") or low.endswith(".atlas") or "/spine" in rlow:
                 has_spine = True
             elif low.endswith(".wav") or "/voice" in rlow:
                 has_voice = True
@@ -365,6 +372,8 @@ def _inspect_mod_stats_and_keys(
 
     if has_illust:
         tags_found.append("立绘")
+    if has_dyn_illust:
+        tags_found.append("动态立绘")
     if has_spine:
         tags_found.append("小人")
     if has_voice:
@@ -1085,6 +1094,7 @@ def discover_zip_mods_in_dir(folder: str | Path) -> List[Path]:
 def detect_zip_smart_category(zip_path: str | Path) -> str:
     """Inspect a Mod ZIP's file list to suggest a clean default category ('立绘'/'小人动态'/'语音档案'/'全套合集'/'AB整包')."""
     has_illust = False
+    has_dyn_illust = False
     has_spine = False
     has_voice_arch = False
     has_ab = False
